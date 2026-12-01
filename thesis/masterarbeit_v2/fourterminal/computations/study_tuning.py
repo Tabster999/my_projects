@@ -34,6 +34,13 @@ PARTS (one per former script; the cells of each part are tagged [part]):
   disfig       (2026-11-26)  PLOTS ONLY: the [dis] / [cdis] LDOS as three small one-message figures (caches only)
   dfine        (2026-11-26)  STUDY: survival of the end Majoranas on a fine (sigma, lambda) grid, sep point, vs the Born mean free path
   depl         (2026-11-26)  STUDY: depleted centre (mu_C 0.1 / 0.3 vs 0.7): conductances and spectrum along E_Z at phi = pi
+  zbp          (2026-11-27)  STUDY: is there an E = 0 end-LDOS peak where det r > 0?  [depl] line, probes tau 0.5 / 1
+  zbpgen       (2026-11-27)  STUDY: does an E = 0 end peak imply det r < 0 generally?  clean (mu_C, phi, E_Z <= 0.8) + disorder
+  r32dis       (2026-11-30)  STUDY: is the large-gap point (Rashba 32, mu_C 0.3) more robust to disorder than the thesis point?
+  disldos2     (2026-11-30)  STUDY: do the zero-energy end peaks survive disorder up to ~t?  probes attached, fine E grid, det r
+  eptopo       (2026-11-30)  STUDY: pair poles across the bulk boundary (phi, E_Z): do the probes extend the zero-energy region?
+  disez        (2026-11-30)  PLOTS: disorder-averaged LDOS(E, E_Z) at the ends and the middle, -Delta..Delta, probes tau 0.5
+  epmap        (2026-11-30)  PLOTS: pair poles (splitting, narrow / broad width, EP segments) over (phi, E_Z) with the bulk Q boundary
   gapdesign    (2026-11-25)  STUDY: which width W, SOC (strength, Rashba vs mixed) and mu_C give the largest Delta_top at phi = pi?
 
 Run one part:   python study_tuning.py topology      (several: list them; no argument: every part, in order)
@@ -52,7 +59,7 @@ from study_oscillation import slowest_mode
 
 PARTS = ('topology', 'coupling', 'tuning', 'maps', 'leads', 'spectrum', 'ep', 'ep2', 'ep3', 'ep4', 'ep5', 'ep6', 'ep7', 'ep8',
          'ep9', 'nh', 'trans', 'barr', 'chern', 'clean', 'dark', 'detphi', 'epfield', 'regimes', 'gamma', 'classes',
-         'dis', 'cdis', 'gapdesign', 'disfig', 'dfine', 'depl')
+         'dis', 'cdis', 'gapdesign', 'disfig', 'dfine', 'depl', 'zbp', 'zbpgen', 'r32dis', 'disldos2', 'eptopo', 'disez', 'epmap')
 _SELECTED = {a for a in sys.argv[1:] if a in PARTS}
 
 
@@ -6321,7 +6328,7 @@ def depl_point(mu, E_Z):
 
 
 # %% [depl] --- 1. SCAN ---
-if run_part('depl'):
+if run_part('depl') or run_part('zbp'):
     DPV = st.run_scan(depl_point, {'mu': np.array(DEPL_MU), 'E_Z': DEPL_EZ}, 'scharf_absDEPL_mixed_tau0.5',
                       n_workers=12, chunksize=1)
     print("depl: scan done", flush=True)
@@ -6405,3 +6412,927 @@ if run_part('depl'):
         st.save_fig(fig, 'depl_spectrum_mixed', dpi=140)
         plt.close(fig)
     print("figures: plots/depl_transport_mixed.png, plots/depl_spectrum_mixed.png", flush=True)
+
+
+# =============================================================================
+# PART 'zbp'  (2026-11-27)  DOES det r > 0 COME WITH A ZERO-ENERGY END-LDOS PEAK?  The [depl] line (mixed 16, phi = pi,
+# mu_C 0.1 / 0.3 / 0.7) at every 2nd E_Z (0.1 .. 2.0), probes attached at tau 0.5 and tau 1 (same bonds as the det r
+# they are compared with: [depl] index 3 = det r tau 0.5, index 8 = det r tau 1).  End LDOS = e + h, spin- and
+# y-summed, averaged over the first / last 10 columns (1/meV); middle = columns 95-104.  ZB_E is one-sided: the
+# e + h LDOS is even in E (particle-hole symmetry).  Peak class from the end LDOS on ZB_E:
+#   zero peak   rho(0) is the maximum over ZB_E;  split   maximum at 0 < E <= 4 ueV (dip at E = 0);
+#   none        maximum above 4 ueV.   'zero / max' = rho(0) / max rho (1 = peak at zero).
+# Figures plots/zbp_maps_mixed.png, zbp_vs_detr_mixed.png.
+# =============================================================================
+
+ZB_EZ = DEPL_EZ[1::2]
+ZB_TAU = (0.5, 1.0)
+ZB_E = np.array([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0])      # ueV
+ZB_COLS = list(range(0, 10)) + list(range(95, 105)) + list(range(190, 200))
+
+
+def zbp_point(mu, E_Z, tau):
+    q = junction('mixed', float(mu), tau=float(tau))
+    J = st.myf.FourTerminalJunction(q.params_transport(E_Z=float(E_Z)))
+    D = []
+    for k in range(0, len(ZB_E), 6):                                          # 6 energies ~ 2 GB per worker
+        e, h = st.myf.LocalGreen(J, ZB_E[k:k + 6] * 1e-3 / q.t, cols=ZB_COLS).ldos(np.pi)
+        D.append((e + h).sum(axis=2) / q.t)
+    D = np.concatenate(D)
+    return np.r_[(D[:, :10].sum(1) + D[:, 20:].sum(1)) / 2, D[:, 10:20].sum(1)]
+
+
+# %% [zbp] --- 1. SCAN ---
+if run_part('zbp'):
+    ZBV = st.run_scan(zbp_point, {'mu': np.array(DEPL_MU), 'E_Z': ZB_EZ, 'tau': np.array(ZB_TAU)},
+                      'scharf_absZBP_mixed', n_workers=12, chunksize=1)
+    print("zbp: scan done", flush=True)
+
+
+# %% [zbp] --- 2. NUMBERS ---
+if run_part('zbp'):
+    nE = len(ZB_E)
+    END, MID = ZBV[..., :nE], ZBV[..., nE:]                                   # (mu, E_Z, tau, E)
+    jz = [list(np.round(DEPL_EZ, 3)).index(round(float(e), 3)) for e in ZB_EZ]
+    DETR = np.stack([DPV[:, jz, 3], DPV[:, jz, 8]], axis=-1)                  # (mu, E_Z, tau)
+    amax = END.argmax(-1)
+    CLS = np.where(amax == 0, 0, np.where(ZB_E[amax] <= 4.0, 1, 2))           # 0 zero peak, 1 split, 2 none
+    Z2M = END[..., 0] / END.max(-1)
+    names = ('zero peak', 'split (<= 4 ueV)', 'none')
+    for t, tau in enumerate(ZB_TAU):
+        print(f"\n  [zbp] probes tau {tau}: end-LDOS class vs sign det r (same tau)   [counts over 3 mu_C x {len(ZB_EZ)} E_Z]")
+        for sgn, lab in ((DETR[..., t] < 0, 'det r < 0'), (DETR[..., t] > 0, 'det r > 0')):
+            print(f"    {lab}:  " + "   ".join(f"{n} {int((sgn & (CLS[..., t] == c)).sum()):2d}" for c, n in enumerate(names)))
+        for m, mu in enumerate(DEPL_MU):
+            print(f"    mu_C {mu}:  E_Z  " + " ".join(f"{e:4.1f}" for e in ZB_EZ))
+            print(f"         det r  " + " ".join(f"{d:+4.1f}"[:4].rjust(4) for d in DETR[m, :, t]))
+            print(f"         class  " + " ".join(f"{'ZSN'[c]:>4s}" for c in CLS[m, :, t]))
+            print(f"     zero / max " + " ".join(f"{z:4.2f}" for z in Z2M[m, :, t]))
+            print(f"  rho_end(0)/mid" + " ".join(f"{r:4.0f}" if r < 1e4 else ' >1e4' for r in END[m, :, t, 0] / MID[m, :, t, 0]))
+
+
+# %% [zbp] --- FIGURES ---
+if run_part('zbp'):
+    from matplotlib.colors import LogNorm
+    C_POS, C_NEG = '#eb6834', '#2a78d6'
+    with plt.rc_context(CL_RC):
+        # 1. end LDOS(E, E_Z) maps, det r sign as a strip on top
+        fig, axs = plt.subplots(len(ZB_TAU), len(DEPL_MU), figsize=(13.5, 7.4), sharex=True, sharey=True,
+                                layout='constrained')
+        vmax = END.max()
+        for t, tau in enumerate(ZB_TAU):
+            for m, mu in enumerate(DEPL_MU):
+                a = axs[t, m]
+                yi = np.arange(len(ZB_E) + 1) - 0.5
+                dx = ZB_EZ[1] - ZB_EZ[0]
+                pm = a.pcolormesh(np.r_[ZB_EZ - dx / 2, ZB_EZ[-1] + dx / 2], yi, END[m, :, t].T, cmap='magma',
+                                  norm=LogNorm(vmax * 1e-3, vmax), shading='flat')
+                for j, d in enumerate(DETR[m, :, t]):
+                    a.add_patch(plt.Rectangle((ZB_EZ[j] - dx / 2, len(ZB_E) - 0.5), dx, 0.9,
+                                              color=C_POS if d > 0 else C_NEG, clip_on=False, lw=0))
+                a.set_ylim(-0.5, len(ZB_E) + 0.4)
+                a.set_yticks(range(len(ZB_E)), [f'{e:g}' for e in ZB_E], fontsize=8)
+                a.set_title(rf'$\mu_C$ = {mu} meV, probes $\tau$ = {tau:g}', loc='left', fontsize=10.5, pad=14)
+                if t == len(ZB_TAU) - 1:
+                    a.set_xlabel(r'$E_Z$ (meV)')
+            axs[t, 0].set_ylabel(r'energy $E$ ($\mu$eV)')
+        fig.colorbar(pm, ax=axs, label='end LDOS (1/meV)', shrink=0.8)
+        axs[0, 0].text(0.0, 1.13, 'top strip: det r > 0 (orange) / < 0 (blue)', transform=axs[0, 0].transAxes,
+                       fontsize=9, color=CL_MUT)
+        fig.suptitle(r'End LDOS near zero energy along $E_Z$ ($\phi = \pi$), with the sign of det r on top', x=0.01,
+                     ha='left', fontsize=13, fontweight='semibold')
+        st.save_fig(fig, 'zbp_maps_mixed', dpi=140)
+        plt.close(fig)
+        # 2. absolute near-zero end LDOS vs det r; marker = peak class, colour = realistic field (E_Z <= 0.8 meV)
+        fig, axs = plt.subplots(1, len(ZB_TAU), figsize=(11.5, 4.8), sharey=True, layout='constrained')
+        LOW = (END[..., ZB_E <= 4.0]).max(-1)                                  # largest end LDOS within 4 ueV
+        real = np.broadcast_to((ZB_EZ <= 0.8)[None, :], LOW.shape[:2])
+        MK = (('o', 'peak at E = 0'), ('D', 'peak split by <= 4 ueV'), ('x', 'no near-zero peak'))
+        for t, tau in enumerate(ZB_TAU):
+            a = axs[t]
+            a.axvspan(0, 1.05, color=C_POS, alpha=0.07, lw=0)
+            a.axvline(0, color=CL_MUT, lw=0.8)
+            for c, (mk, lab) in enumerate(MK):
+                for rl, col, rlab in ((True, C_NEG, r'$E_Z \leq$ 0.8 meV ($B \lesssim$ 2.8 T)'),
+                                      (False, CL_MUT, r'$E_Z >$ 0.8 meV (beyond thin Al)')):
+                    s = (CLS[..., t] == c) & (real == rl)
+                    a.scatter(DETR[..., t][s], LOW[..., t][s], s=42, marker=mk, color=col,
+                              lw=1.4 if mk == 'x' else 0.6, edgecolor=None if mk == 'x' else 'white', zorder=3,
+                              label=f'{lab}, {rlab}' if t == 0 else None)
+            a.set_yscale('log')
+            a.set_xlim(-1.05, 1.05)
+            a.set_xlabel(rf'det r (probes $\tau$ = {tau:g})')
+            a.set_title(rf'probes $\tau$ = {tau:g}' + ('  (weak, resolves the splitting)' if tau < 1 else
+                                                         '  (strong: broadened beyond the 24 ueV window)'),
+                        loc='left', fontsize=10.5)
+            a.grid(color=CL_GRID, lw=0.6)
+            a.text(0.52, 0.97, 'det r > 0', transform=a.transAxes, color=C_POS, fontsize=10, va='top')
+        axs[0].set_ylabel(r'end LDOS, max over $|E| \leq$ 4 $\mu$eV (1/meV)')
+        fig.legend(frameon=False, fontsize=8.8, loc='outside lower center', ncol=3)
+        fig.suptitle('Is there a zero-energy end peak when det r > 0?', x=0.01, ha='left', fontsize=13,
+                     fontweight='semibold')
+        st.save_fig(fig, 'zbp_vs_detr_mixed', dpi=140)
+        plt.close(fig)
+    print("figures: plots/zbp_maps_mixed.png, plots/zbp_vs_detr_mixed.png", flush=True)
+
+
+
+# =============================================================================
+# PART 'zbpgen'  (2026-11-27)  IS "E = 0 END-LDOS PEAK <=> det r < 0" GENERAL at realistic fields?  Search for
+# counterexamples.  Probes tau 0.5 (det r and LDOS with the same probes attached); det r is the LEFT probe's, so it is
+# compared with the LEFT-end LDOS (first 10 columns; right end and middle stored too).
+#   clean:    mixed 16, mu_C 0.1 / 0.4 / 0.7 / 1.2, phi 0 .. pi in pi/8, E_Z 0.2 / 0.4 / 0.6 / 0.8 (<= 2.8 T at g 10)
+#   disorder: thesis junction (mu_C 0.7) with Gaussian-correlated disorder (sigma, lambda) in ZGD_CFG around the loss
+#             threshold of [dfine], seeds 0-3, phi 0 / pi/2 / pi, E_Z 0.3 / 0.6
+# Zero-bias peak (ZBP) at an end: its maximum over |E| <= 4 ueV is the maximum over ZG_E AND exceeds ZG_PROM x the
+# LDOS at 16 ueV (a peak, not a flat background).  Thresholds varied in NUMBERS.
+# Figures plots/zbpgen_clean_mixed.png, zbpgen_scatter_mixed.png.
+# =============================================================================
+
+ZG_E = np.array([0.0, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 24.0])                  # ueV (e + h LDOS is even in E)
+ZG_MU = (0.1, 0.4, 0.7, 1.2)
+ZG_PHI = np.round(np.arange(0, 9) * np.pi / 8, 6)
+ZG_EZ = (0.2, 0.4, 0.6, 0.8)
+ZGD_CFG = ((0.4, 20.0), (0.6, 20.0), (0.4, 100.0), (0.6, 100.0))           # (sigma meV, lambda nm)
+ZGD_PHI = (0.0, np.round(np.pi / 2, 6), np.round(np.pi, 6))
+ZGD_EZ = (0.3, 0.6)
+ZGD_SEEDS = np.arange(4)
+ZG_PROM = 3.0
+
+
+def zg_measure(q, E_Z, phi):
+    """[transport_point (5)] + left-end, right-end, middle LDOS on ZG_E (1/meV, 10 columns each)."""
+    tr = st.transport_point(q, E_Z, phi)
+    J = st.myf.FourTerminalJunction(q.params_transport(E_Z=float(E_Z)))
+    nx = J.p.nx
+    cols = list(range(0, 10)) + list(range(nx // 2 - 5, nx // 2 + 5)) + list(range(nx - 10, nx))
+    D = []
+    for k in range(0, len(ZG_E), 4):
+        e, h = st.myf.LocalGreen(J, ZG_E[k:k + 4] * 1e-3 / q.t, cols=cols).ldos(float(phi))
+        D.append((e + h).sum(axis=2) / q.t)
+    D = np.concatenate(D)
+    return np.r_[tr, D[:, :10].sum(1), D[:, 20:].sum(1), D[:, 10:20].sum(1)]
+
+
+def zg_point(mu, phi, E_Z):
+    return zg_measure(junction('mixed', float(mu), tau=0.5), float(E_Z), float(phi))
+
+
+def zgd_point(cfg, phi, E_Z, seed):
+    sig, lam = ZGD_CFG[int(cfg)]
+    return zg_measure(cdis_q(sig, lam, int(seed), tau=0.5), float(E_Z), float(phi))
+
+
+def zg_split(V):
+    """-> det r, left LDOS(E), right LDOS(E), middle LDOS(E)."""
+    n = len(ZG_E)
+    return V[..., 3], V[..., 5:5 + n], V[..., 5 + n:5 + 2 * n], V[..., 5 + 2 * n:5 + 3 * n]
+
+
+def zg_zbp(L, prom=ZG_PROM):
+    low = ZG_E <= 4.0
+    pk = L[..., low].max(-1)
+    return (L.argmax(-1) <= np.flatnonzero(low)[-1]) & (pk >= prom * L[..., list(ZG_E).index(16.0)]), pk
+
+
+# %% [zbpgen] --- 1. SCANS ---
+if run_part('zbpgen'):
+    ZGV = st.run_scan(zg_point, {'mu': np.array(ZG_MU), 'phi': ZG_PHI, 'E_Z': np.array(ZG_EZ)},
+                      'scharf_absZBPGEN_clean_mixed', n_workers=12, chunksize=1)
+    print("zbpgen: clean scan done", flush=True)
+    ZGDV = st.run_scan(zgd_point, {'cfg': np.arange(len(ZGD_CFG)), 'phi': np.array(ZGD_PHI), 'E_Z': np.array(ZGD_EZ),
+                                   'seed': ZGD_SEEDS}, 'scharf_absZBPGEN_dis_mixed', n_workers=12, chunksize=1)
+    print("zbpgen: disorder scan done", flush=True)
+
+
+# %% [zbpgen] --- 2. NUMBERS ---
+if run_part('zbpgen'):
+    for nm, V in (('clean', ZGV), ('disorder', ZGDV)):
+        dr, Lf, Rt, Md = zg_split(V)
+        print(f"\n  [zbpgen] {nm}: {dr.size} points, failed lead solves {int(V[..., 4].sum())}")
+        for prom in (2.0, 3.0, 5.0):
+            z, _ = zg_zbp(Lf, prom)
+            print(f"    prominence >= {prom:g}:  ZBP & det r<0 {int((z & (dr < 0)).sum()):3d}   "
+                  f"ZBP & det r>0 {int((z & (dr > 0)).sum()):3d}   no ZBP & det r<0 {int((~z & (dr < 0)).sum()):3d}   "
+                  f"no ZBP & det r>0 {int((~z & (dr > 0)).sum()):3d}")
+        z, pk = zg_zbp(Lf)
+        if nm == 'clean':
+            axes = (('mu', [f'{x:g}' for x in ZG_MU]), ('phi/pi', [f'{x / np.pi:.3g}' for x in ZG_PHI]),
+                    ('E_Z', [f'{x:g}' for x in ZG_EZ]))
+        else:
+            axes = (('cfg', [f'sig {c[0]:g} lam {c[1]:g}' for c in ZGD_CFG]),
+                    ('phi/pi', [f'{x / np.pi:.3g}' for x in ZGD_PHI]), ('E_Z', [f'{x:g}' for x in ZGD_EZ]),
+                    ('seed', [f'{x}' for x in ZGD_SEEDS]))
+        for lab, sel in (('ZBP but det r > 0', z & (dr > 0)), ('det r < 0 but no ZBP', ~z & (dr < 0))):
+            idx = np.argwhere(sel)
+            print(f"    {lab}: {len(idx)}")
+            for ix in idx[:25]:
+                t = tuple(ix)
+                where = ", ".join(f"{a} {v[i]}" for (a, v), i in zip(axes, ix))
+                print(f"      {where}:  det r {dr[t]:+.2f}  kappa {V[t + (0,)]:.2f}  L(0..24 ueV) "
+                      + " ".join(f"{x:.2g}" for x in Lf[t]) + f"  | R(0) {Rt[t + (0,)]:.2g}  mid(0) {Md[t + (0,)]:.2g}")
+
+
+# %% [zbpgen] --- FIGURES ---
+if run_part('zbpgen'):
+    from matplotlib.colors import ListedColormap
+    C_TOP, C_TRIV, C_FP, C_MISS = '#2a78d6', '#cfd6df', '#eb6834', '#11335e'
+    with plt.rc_context(CL_RC):
+        # 1. clean grid: agreement map per mu_C over (phi, E_Z)
+        dr, Lf, _, _ = zg_split(ZGV)
+        z, _ = zg_zbp(Lf)
+        cat = np.where(z & (dr < 0), 0, np.where(~z & (dr > 0), 1, np.where(z & (dr > 0), 2, 3)))
+        fig, axs = plt.subplots(1, len(ZG_MU), figsize=(13.5, 3.9), sharey=True, layout='constrained')
+        cm = ListedColormap([C_TOP, C_TRIV, C_FP, C_MISS])
+        for m, mu in enumerate(ZG_MU):
+            a = axs[m]
+            a.pcolormesh(np.arange(len(ZG_PHI) + 1) - 0.5, np.arange(len(ZG_EZ) + 1) - 0.5, cat[m].T, cmap=cm,
+                         vmin=-0.5, vmax=3.5, edgecolors='white', lw=1.5)
+            a.set_xticks(range(0, len(ZG_PHI), 2), [f'{p / np.pi:g}' for p in ZG_PHI[::2]])
+            a.set_xlabel(r'$\phi / \pi$')
+            a.set_title(rf'$\mu_C$ = {mu} meV', loc='left', fontsize=10.5)
+        axs[0].set_yticks(range(len(ZG_EZ)), [f'{e:g}' for e in ZG_EZ])
+        axs[0].set_ylabel(r'$E_Z$ (meV)')
+        hs = [plt.Rectangle((0, 0), 1, 1, color=c) for c in (C_TOP, C_TRIV, C_FP, C_MISS)]
+        fig.legend(hs, ['end peak + det r < 0', 'no peak + det r > 0', 'end peak but det r > 0',
+                        'det r < 0 but no peak'], frameon=False, ncol=4, fontsize=10, loc='outside lower center')
+        fig.suptitle(r'Clean junction, realistic fields: does a zero-energy end peak come with det r < 0?  '
+                     r'(probes $\tau$ 0.5)', x=0.01, ha='left', fontsize=12.5, fontweight='semibold')
+        st.save_fig(fig, 'zbpgen_clean_mixed', dpi=140)
+        plt.close(fig)
+        # 2. scatter: peak prominence vs det r, clean and disorder
+        fig, axs = plt.subplots(1, 2, figsize=(11.5, 4.6), sharey=True, layout='constrained')
+        for a, (nm, V) in zip(axs, (('clean', ZGV), ('disorder', ZGDV))):
+            dr, Lf, _, _ = zg_split(V)
+            z, pk = zg_zbp(Lf)
+            prom = pk / Lf[..., list(ZG_E).index(16.0)]
+            a.axvspan(0, 1.05, color=C_FP, alpha=0.06, lw=0)
+            a.axvline(0, color=CL_MUT, lw=0.8)
+            a.axhline(ZG_PROM, color=CL_MUT, lw=0.8, ls='--')
+            a.scatter(dr[z], prom[z], s=30, color=C_TOP, edgecolor='white', lw=0.5,
+                      label=r'end peak (max within 4 $\mu$eV)', zorder=3)
+            a.scatter(dr[~z], prom[~z], s=30, marker='x', color=CL_MUT, lw=1.2, label='no end peak', zorder=3)
+            a.set_yscale('log')
+            a.set_xlim(-1.05, 1.05)
+            a.set_xlabel(r'det r (left probe, $\tau$ 0.5)')
+            a.set_title(nm + (r': $\mu_C$, $\phi$, $E_Z \leq$ 0.8 meV' if nm == 'clean' else
+                              r': $\sigma$ 0.4-0.6 meV, $\lambda$ 20 / 100 nm, 4 seeds'), loc='left', fontsize=10.5)
+            a.grid(color=CL_GRID, lw=0.6)
+            a.text(0.55, 0.97, 'det r > 0', transform=a.transAxes, color=C_FP, fontsize=10, va='top')
+        axs[0].set_ylabel(r'left-end peak height / LDOS at 16 $\mu$eV')
+        axs[0].legend(frameon=False, fontsize=9.5, loc='lower left')
+        fig.suptitle('Zero-energy end peak vs det r: every point of both scans', x=0.01, ha='left', fontsize=13,
+                     fontweight='semibold')
+        st.save_fig(fig, 'zbpgen_scatter_mixed', dpi=140)
+        plt.close(fig)
+    print("figures: plots/zbpgen_clean_mixed.png, plots/zbpgen_scatter_mixed.png", flush=True)
+
+
+
+# %% [zbpgen] --- 3. BULK INVARIANT: are the mismatches topological-but-split or trivial? ---
+# Bulk Q and Delta_top of the infinite ribbon (topo_point) at every clean (mu_C, phi, E_Z); the disorder scan's bulk is the
+# clean mu_C 0.7 ribbon at its (phi, E_Z) (disorder sits only in the finite junction).
+def zgt_point(mu, phi, E_Z):
+    return topo_point(junction('mixed', float(mu), tau=0.5), float(E_Z), phi=float(phi))
+
+
+if run_part('zbpgen'):
+    ZGT = st.run_scan(zgt_point, {'mu': np.array(ZG_MU), 'phi': ZG_PHI, 'E_Z': np.array(ZG_EZ)},
+                      'scharf_absZBPGEN_topo_mixed', n_workers=12, chunksize=1)
+    iphi = [list(ZG_PHI).index(p) for p in ZGD_PHI]
+    iez = [list(ZG_EZ).index(e) if e in ZG_EZ else None for e in ZGD_EZ]
+    print("\n  [zbpgen] bulk invariant (ribbon) at the points where end peak and det r disagree   [prominence 3]")
+    for nm, V in (('clean', ZGV), ('disorder', ZGDV)):
+        dr, Lf, _, _ = zg_split(V)
+        z, _ = zg_zbp(Lf)
+        if nm == 'clean':
+            QB, GB = ZGT[..., 0], ZGT[..., 1] * 1e3
+        else:                                                                 # bulk of mu_C 0.7 at each (phi, E_Z)
+            QB = np.zeros(dr.shape); GB = np.full(dr.shape, np.nan)
+            for a, ph in enumerate(ZGD_PHI):
+                for b, ez in enumerate(ZGD_EZ):
+                    t = zgt_point(0.7, ph, ez)
+                    QB[:, a, b, :], GB[:, a, b, :] = t[0], t[1] * 1e3
+        for lab, sel in (('end peak, det r > 0', z & (dr > 0)), ('det r < 0, no end peak', ~z & (dr < 0)),
+                         ('end peak, det r < 0', z & (dr < 0)), ('no peak, det r > 0', ~z & (dr > 0))):
+            n_top, n_triv = int((sel & (QB < 0)).sum()), int((sel & (QB > 0)).sum())
+            print(f"    {nm:8s} {lab:24s}: bulk Q = -1 {n_top:3d}   bulk Q = +1 {n_triv:3d}")
+        sel = z & (dr > 0) & (QB > 0)
+        for ix in np.argwhere(sel):
+            t = tuple(ix)
+            print(f"      TRIVIAL-BULK PEAK {nm} {t}: det r {dr[t]:+.2f}  kappa {V[t + (0,)]:.2f}  L(0..24) "
+                  + " ".join(f"{x:.2g}" for x in Lf[t]))
+        sel = z & (dr > 0) & (QB < 0)
+        if sel.any():
+            print(f"      bulk-topological peaks with det r > 0: det r {np.round(np.sort(dr[sel]), 2)}, bulk gap "
+                  f"{np.nanmin(GB[sel]):.0f}-{np.nanmax(GB[sel]):.0f} ueV")
+
+
+
+# =============================================================================
+# PART 'r32dis'  (2026-11-30)  IS THE LARGE-GAP REGIME ROBUST TO REALISTIC DISORDER?  [gapdesign]: Rashba 32 meV nm,
+# mu_C 0.3, W 100 keeps Delta_top ~ 108-122 ueV at E_Z <= 0.6-0.8 (B <= 2.1-2.8 T at g 10) vs 37.5 at the thesis point.
+# 1. clean line along E_Z (0.05-0.8) at phi = pi: transport tau 0.5 / 1, bulk Q / Delta_top, xi_M, closed-junction eps;
+#    working point = largest bulk gap with Q = -1 and det r < 0 at BOTH tau (the thesis 'sep' analogue), E_Z <= R32_EZMAX
+#    (0.6 meV = 2.07 T: inside a thin Al film's in-plane critical field).  xi_M from slowest_mode is NOT the Majorana
+#    here (253 nm in the trivial and topological region alike) -- printed, not used.
+# 2. Gaussian-correlated disorder there: sigma R32_SIG x lambda R32_LAM x R32_SEEDS (as [dfine], fewer seeds).
+# 3. comparison with [dfine] (thesis point): P(Q = -1, tau 1) vs sigma and vs Born l_tr (dfine_born at mu_C 0.3).
+# Figures plots/r32dis_line.png, r32dis_compare.png.
+# =============================================================================
+
+R32_MU = 0.3
+R32_EZ = np.round(np.arange(0.05, 0.8001, 0.05), 3)
+R32_SIG = (0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.6, 2.0)
+R32_LAM = (0.0, 20.0, 50.0, 100.0)
+R32_SEEDS = np.arange(12)
+R32_EZMAX = 0.6
+
+
+def r32_line_point(E_Z):
+    q = junction('R32', R32_MU, tau=0.5)
+    p, n_S = q.params(E_Z=float(E_Z), phi=np.pi), st.n_S_of(q)
+    xi = -q.a / np.log(np.abs(slowest_mode(p, n_S)))
+    P = st.nh_spectrum(q, float(E_Z), [np.pi], 0.0, 0.0, k=4)[0][0]
+    return np.r_[st.transport_point(q, E_Z, np.pi), st.transport_point(st.replace(q, tc_barr_transport=1.0), E_Z, np.pi),
+                 topo_point(q, E_Z), xi, np.sort(np.abs(P.real))[0]]
+
+
+def r32_dis_point(sig, lam, seed, E_Z):
+    q = st.disordered(junction('R32', R32_MU, tau=0.5), float(sig), int(seed), corr=float(lam), dist='gauss')
+    return np.r_[st.transport_point(q, E_Z, np.pi), st.transport_point(st.replace(q, tc_barr_transport=1.0), E_Z, np.pi)]
+
+
+def r32_p50(P, x):
+    """x where P first falls through 1/2 (linear interpolation in x), NaN if it never does."""
+    j = np.flatnonzero(P < 0.5)
+    if not j.size or j[0] == 0:
+        return np.nan
+    j = j[0]
+    return x[j - 1] + (0.5 - P[j - 1]) * (x[j] - x[j - 1]) / (P[j] - P[j - 1])
+
+
+# %% [r32dis] --- 1. CLEAN LINE AND WORKING POINT ---
+if run_part('r32dis'):
+    RL = st.run_scan(r32_line_point, {'E_Z': R32_EZ}, 'scharf_absR32_line_mu0.3', n_workers=12, chunksize=1)
+    QB, GAP, XI, EPS = RL[:, 10], RL[:, 11] * 1e3, RL[:, 13], RL[:, 14]                  # nh_spectrum poles are in ueV
+    print(f"\n  [r32dis] Rashba 32, mu_C {R32_MU}, W 100, L 2 um, phi = pi; failed solves {int(RL[:, [4, 9]].sum())}")
+    print("    E_Z   B(T)  bulk Q  gap(ueV)  xi(nm)?   eps(ueV)  det r t0.5  det r t1  kappa t0.5  Andreev t0.5")
+    for i, e in enumerate(R32_EZ):
+        print(f"    {e:4.2f}  {3.45 * e:4.2f}  {QB[i]:+3.0f}   {GAP[i]:7.1f}  {XI[i]:7.0f}  {EPS[i]:9.2e}  {RL[i, 3]:+9.2f}"
+              f"  {RL[i, 8]:+8.2f}  {RL[i, 0]:9.2f}  {RL[i, 2]:10.2f}")
+    ok = (QB < 0) & (RL[:, 3] < 0) & (RL[:, 8] < 0) & (R32_EZ <= R32_EZMAX + 1e-9)
+    R32_WP = float(R32_EZ[ok][np.nanargmax(GAP[ok])]) if ok.any() else np.nan
+    print(f"    working point: E_Z = {R32_WP} meV (largest bulk gap with Q = -1 and det r < 0 at tau 0.5 and 1, "
+          f"E_Z <= {R32_EZMAX})")
+    _q = junction('mixed', 0.7, tau=0.5)
+    _p = _q.params(E_Z=0.30, phi=np.pi)
+    _xi_th = -_q.a / np.log(np.abs(slowest_mode(_p, st.n_S_of(_q))))
+    _g_th = topo_point(_q, 0.30)[1] * 1e3
+    print(f"    thesis point (mixed 16, mu_C 0.7, E_Z 0.30): gap {_g_th:.1f} ueV, xi_M {_xi_th:.0f} nm")
+
+
+# %% [r32dis] --- 2. DISORDER AT THE WORKING POINT ---
+if run_part('r32dis'):
+    RD = st.run_scan(partial(r32_dis_point, E_Z=R32_WP), {'sig': np.array(R32_SIG), 'lam': np.array(R32_LAM),
+                                                          'seed': R32_SEEDS},
+                     f'scharf_absR32DIS_mu0.3_EZ{R32_WP:g}', n_workers=12, chunksize=1)
+    print("r32dis: disorder scan done", flush=True)
+
+
+# %% [r32dis] --- 3. NUMBERS: thresholds vs the thesis point ---
+if run_part('r32dis'):
+    DFV_ = st.run_scan(dfine_point, {'sig': np.array(DF_SIG), 'lam': np.array(DF_LAM), 'seed': DF_SEEDS},
+                       'scharf_absDFINE_sep_mixed_tau0.5', n_workers=12, chunksize=2)          # cached
+    PQ_TH = (DFV_[..., 8] < 0).mean(-1)
+    PQ_R = (RD[..., 8] < 0).mean(-1)
+    LTR_TH = np.array([[dfine_born(s, l, 0.7)[1] for l in DF_LAM] for s in DF_SIG])
+    LTR_R = np.array([[dfine_born(s, l, R32_MU)[1] for l in R32_LAM] for s in R32_SIG])
+    print(f"\n  [r32dis] P(Q = -1, tau 1) at E_Z {R32_WP} [Born l_tr nm, mu_C {R32_MU}], {len(R32_SEEDS)} seeds; "
+          f"failed solves {int(RD[..., [4, 9]].sum())}")
+    print("    sigma " + "".join(f"{('white' if l == 0 else f'{l:g}'):>16s}" for l in R32_LAM))
+    for i, s in enumerate(R32_SIG):
+        print(f"    {s:5.2f} " + "".join(f"{PQ_R[i, j]:8.2f} [{LTR_R[i, j]:5.0f}]" for j in range(len(R32_LAM))))
+    print("    50 % thresholds          sigma_50 (meV)            l_tr,50 (nm)")
+    print("    lambda           thesis    R32    ratio      thesis    R32")
+    for l in R32_LAM:
+        jt, jr = DF_LAM.index(l), R32_LAM.index(l)
+        st_, sr = r32_p50(PQ_TH[:, jt], np.array(DF_SIG)), r32_p50(PQ_R[:, jr], np.array(R32_SIG))
+        o_t, o_r = np.argsort(-LTR_TH[:, jt]), np.argsort(-LTR_R[:, jr])
+        lt = r32_p50(PQ_TH[o_t, jt], LTR_TH[o_t, jt])
+        lr = r32_p50(PQ_R[o_r, jr], LTR_R[o_r, jr])
+        print(f"    {('white' if l == 0 else f'{l:g} nm'):8s}       {st_:6.2f}  {sr:6.2f}  {sr / st_:5.2f}      {lt:6.0f}  {lr:6.0f}")
+
+
+# %% [r32dis] --- FIGURES ---
+if run_part('r32dis'):
+    C_TH, C_R = '#9cc3ee', '#11335e'
+    with plt.rc_context(CL_RC):
+        # 1. clean line
+        fig, (a1, a2) = plt.subplots(2, 1, figsize=(8.6, 6.4), sharex=True, layout='constrained')
+        a1.plot(R32_EZ, np.where(QB < 0, GAP, np.nan), color=CL_INK, lw=2, marker='o', ms=4, label=r'bulk gap $\Delta_{top}$')
+        a1.plot(R32_EZ, EPS, color='#2a78d6', lw=2, marker='o', ms=4, label=r'splitting $\varepsilon$ (closed junction)')
+        a1.set_yscale('log')
+        a1.set_ylabel(r'energy ($\mu$eV)')
+        a1.legend(frameon=False, fontsize=10)
+        a2.plot(R32_EZ, RL[:, 3], color='#2a78d6', lw=2, marker='o', ms=4, label=r'det r, $\tau$ 0.5')
+        a2.plot(R32_EZ, RL[:, 8], color=C_R, lw=2, ls='--', marker='o', ms=4, label=r'det r, $\tau$ 1')
+        a2.plot(R32_EZ, RL[:, 0], color='#eb6834', lw=2, marker='o', ms=4, label=r'$\kappa/\kappa_0$, $\tau$ 0.5')
+        a2.axhline(0, color=CL_MUT, lw=0.8)
+        a2.set_xlabel(r'$E_Z$ (meV)   [$B$ = 3.45 $E_Z$ T at g 10]')
+        a2.legend(frameon=False, fontsize=10, ncol=3)
+        for a in (a1, a2):
+            a.grid(color=CL_GRID, lw=0.6)
+            if np.isfinite(R32_WP):
+                a.axvline(R32_WP, color=CL_MUT, lw=1, ls=':')
+        fig.suptitle(rf'Rashba 32 meV nm, $\mu_C$ = {R32_MU} meV: clean junction along $E_Z$ ($\phi = \pi$); '
+                     f'dotted = working point', x=0.01, ha='left', fontsize=12.5, fontweight='semibold')
+        st.save_fig(fig, 'r32dis_line', dpi=140)
+        plt.close(fig)
+        # 2. survival vs sigma and vs l_tr, both points
+        fig, axs = plt.subplots(1, 2, figsize=(12.0, 4.8), sharey=True, layout='constrained')
+        LS = {0.0: ':', 20.0: '-', 50.0: '--', 100.0: '-.'}
+        for l in R32_LAM:
+            jt, jr = DF_LAM.index(l), R32_LAM.index(l)
+            lab = 'uncorr.' if l == 0 else f'{l:g} nm'
+            axs[0].plot(DF_SIG, 100 * PQ_TH[:, jt], color=C_TH, ls=LS[l], lw=2, marker='o', ms=4)
+            axs[0].plot(R32_SIG, 100 * PQ_R[:, jr], color=C_R, ls=LS[l], lw=2, marker='o', ms=4)
+            o_t, o_r = np.argsort(LTR_TH[:, jt]), np.argsort(LTR_R[:, jr])
+            axs[1].semilogx(LTR_TH[o_t, jt], 100 * PQ_TH[o_t, jt], color=C_TH, ls=LS[l], lw=2, marker='o', ms=4)
+            axs[1].semilogx(LTR_R[o_r, jr], 100 * PQ_R[o_r, jr], color=C_R, ls=LS[l], lw=2, marker='o', ms=4,
+                            label=rf'$\lambda$ {lab}')
+        axs[0].set_xlabel(r'disorder strength $\sigma$ (meV)')
+        axs[1].set_xlabel(r'Born mean free path $l$ (nm)')
+        axs[0].set_ylabel('disorder samples that survive (%)')
+        hs = [plt.Line2D([], [], color=C_TH, lw=2.5), plt.Line2D([], [], color=C_R, lw=2.5)]
+        _gwp = GAP[list(R32_EZ).index(R32_WP)]
+        fig.legend(hs, [rf'thesis point (mixed 16, $\mu_C$ 0.7, $E_Z$ 0.30; gap {_g_th:.1f} $\mu$eV)',
+                           rf'Rashba 32, $\mu_C$ {R32_MU}, $E_Z$ {R32_WP:g}; gap {_gwp:.0f} $\mu$eV'], frameon=False,
+                  fontsize=10, loc='outside lower center', ncol=2)
+        _kF = {m: np.sqrt(m / junction('mixed', m).t) / A for m in (0.7, R32_MU)}
+        for m, c in ((0.7, C_TH), (R32_MU, C_R)):
+            axs[1].axvline(1 / _kF[m], color=c, lw=1, ls=':')
+        axs[1].set_title(r'Born estimate, valid only for $k_F l \gg 1$ (dotted: $l = 1/k_F$ of each point)',
+                         loc='left', fontsize=10)
+        axs[1].legend(frameon=False, fontsize=9.5, loc='lower right', title='line style')
+        for a in axs:
+            a.grid(color=CL_GRID, lw=0.6)
+        fig.suptitle('Does the large-gap point survive stronger disorder than the thesis point?', x=0.01, ha='left',
+                     fontsize=13, fontweight='semibold')
+        st.save_fig(fig, 'r32dis_compare', dpi=140)
+        plt.close(fig)
+    print("figures: plots/r32dis_line.png, plots/r32dis_compare.png", flush=True)
+
+
+
+# =============================================================================
+# PART 'disldos2'  (2026-11-30)  DO THE ZERO-ENERGY END PEAKS SURVIVE DISORDER (probes attached, fine energy grid)?
+# Thesis junction, probes tau 0.5 attached (params_transport, as [dis] / [cdis] -- those LDOS had the probes too, but a
+# 4 ueV energy grid and one seed).  Points: sep (E_Z 0.30, phi = pi) and the trivial control (E_Z 0.30, phi = 0).
+# Disorder up to the hopping t ~ 10 meV: box (uncorrelated) width W in DL2_W, and Gaussian-correlated (lambda DL2_LAM)
+# with the SAME rms W / sqrt 12; DL2_SEEDS each.  Per task: transport tau 0.5 and tau 1 (10), E = 0 LDOS profile along
+# the junction (nx columns, y-summed), end / middle LDOS on DL2_E (left 10 columns, right 10, middle 10).
+# End peak = max within 4 ueV of zero and >= 3 x LDOS(16 ueV) (as [zbpgen]).
+# Figures plots/disldos2_spectra.png, disldos2_profiles.png, disldos2_summary.png.
+# =============================================================================
+
+DL2_W = (0.0, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0)                            # box width (meV); rms = W / sqrt 12
+DL2_LAM = 50.0
+DL2_SEEDS = np.arange(4)
+DL2_E = np.array([0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0])  # ueV (e + h LDOS even in E)
+DL2_PTS = (0, 3)                                                              # DIS_PTS: sep, triv
+
+
+def dl2_q(kind, W, seed):
+    q = junction('mixed', 0.7, tau=0.5)
+    if W == 0:
+        return q
+    rms = W / np.sqrt(12.0)
+    return (st.disordered(q, rms, int(seed), dist='box') if kind == 0 else
+            st.disordered(q, rms, int(seed), corr=DL2_LAM, dist='gauss'))
+
+
+def dl2_point(i, kind, W, seed):
+    _, E_Z, phi = DIS_PTS[DL2_PTS[int(i)]]
+    q = dl2_q(int(kind), float(W), int(seed))
+    tr = np.r_[st.transport_point(q, E_Z, phi), st.transport_point(st.replace(q, tc_barr_transport=1.0), E_Z, phi)]
+    J = st.myf.FourTerminalJunction(q.params_transport(E_Z=E_Z))
+    nx = J.p.nx
+    e0, h0 = st.myf.LocalGreen(J, np.array([0.0]), cols=list(range(nx))).ldos(phi)
+    prof = (e0 + h0)[0].sum(1) / q.t                                         # (nx,) E = 0, y-summed
+    cols = list(range(10)) + list(range(nx // 2 - 5, nx // 2 + 5)) + list(range(nx - 10, nx))
+    D = []
+    for k in range(0, len(DL2_E), 4):
+        e, h = st.myf.LocalGreen(J, DL2_E[k:k + 4] * 1e-3 / q.t, cols=cols).ldos(phi)
+        D.append((e + h).sum(axis=2) / q.t)
+    D = np.concatenate(D)
+    return np.r_[tr, prof, D[:, :10].sum(1), D[:, 20:].sum(1), D[:, 10:20].sum(1)]
+
+
+def dl2_split(V, nx=200):
+    n = len(DL2_E)
+    o = 10 + nx
+    return V[..., 3], V[..., 8], V[..., 10:o], V[..., o:o + n], V[..., o + n:o + 2 * n], V[..., o + 2 * n:o + 3 * n]
+
+
+def dl2_peak(Lend):
+    low = DL2_E <= 4.0
+    return (Lend.argmax(-1) <= np.flatnonzero(low)[-1]) & \
+           (Lend[..., low].max(-1) >= 3.0 * Lend[..., list(DL2_E).index(16.0)])
+
+
+# %% [disldos2] --- 1. SCAN ---
+if run_part('disldos2'):
+    DL2 = st.run_scan(dl2_point, {'i': np.arange(len(DL2_PTS)), 'kind': np.arange(2), 'W': np.array(DL2_W),
+                                  'seed': DL2_SEEDS}, 'scharf_absDISLDOS2_mixed_tau0.5', n_workers=10, chunksize=1)
+    print("disldos2: scan done", flush=True)
+
+
+# %% [disldos2] --- 2. NUMBERS ---
+if run_part('disldos2'):
+    dr5, dr1, PROF, LE, RE, MI = dl2_split(DL2)
+    pkL, pkR = dl2_peak(LE), dl2_peak(RE)
+    KIND = ('box', f'gauss lam {DL2_LAM:g}')
+    print(f"\n  [disldos2] probes tau 0.5; {len(DL2_SEEDS)} seeds; failed solves {int(DL2[..., [4, 9]].sum())}")
+    print("    counts over seeds: peak L / peak R / both peaks / det r(0.5) < 0 / det r(1) < 0;  median L LDOS(0), L(16 ueV)")
+    for a, ip in enumerate(DL2_PTS):
+        for k in range(2):
+            print(f"    {DIS_PTS[ip][0]:5s} {KIND[k]}")
+            for w, W in enumerate(DL2_W):
+                s = (a, k, w)
+                print(f"      W {W:4.1f} (rms {W / np.sqrt(12):4.2f}):  {pkL[s].sum()} / {pkR[s].sum()} / "
+                      f"{(pkL[s] & pkR[s]).sum()} / {(dr5[s] < 0).sum()} / {(dr1[s] < 0).sum()}    "
+                      f"{np.median(LE[s][:, 0]):7.2f}  {np.median(LE[s][:, list(DL2_E).index(16.0)]):6.2f}   "
+                      f"kappa {np.median(DL2[s][:, 0]):.2f}")
+
+
+# %% [disldos2] --- FIGURES ---
+if run_part('disldos2'):
+    from matplotlib.colors import LogNorm
+    KT = ('uncorrelated (box)', rf'smooth (Gaussian, $\lambda$ = {DL2_LAM:g} nm)')
+    with plt.rc_context(CL_RC):
+        # 1. end spectra vs disorder, sep point: seed-averaged end LDOS(E) per W, both ends averaged
+        fig, axs = plt.subplots(1, 2, figsize=(12.0, 4.6), sharey=True, layout='constrained')
+        END = 0.5 * (LE + RE)
+        vmax = END[0].max()
+        for k in range(2):
+            a = axs[k]
+            M = np.median(END[0, k], axis=1)                                  # (W, E)
+            pm = a.pcolormesh(np.arange(len(DL2_W) + 1) - 0.5, np.arange(len(DL2_E) + 1) - 0.5, M.T, cmap='magma',
+                              norm=LogNorm(vmax * 1e-3, vmax), shading='flat')
+            for w in range(len(DL2_W)):
+                n_top = int((dr5[0, k, w] < 0).sum())
+                a.text(w, len(DL2_E) - 0.2, f'{n_top}/{len(DL2_SEEDS)}', ha='center', va='bottom', fontsize=8.5,
+                       color=CL_INK)
+            a.set_xticks(range(len(DL2_W)), [f'{w:g}' for w in DL2_W])
+            a.set_xlabel(r'disorder strength $W$ (meV; rms = $W/\sqrt{12}$)')
+            a.set_title(KT[k], loc='left', fontsize=10.5, pad=16)
+            a.set_ylim(-0.5, len(DL2_E) + 0.6)
+        axs[0].set_yticks(range(len(DL2_E)), [f'{e:g}' for e in DL2_E], fontsize=8.5)
+        axs[0].set_ylabel(r'energy $E$ ($\mu$eV)')
+        fig.colorbar(pm, ax=axs, label='end LDOS, median over samples (1/meV)', shrink=0.85)
+        fig.text(0.01, 0.005, 'numbers on top: disorder samples (of 4) with det r < 0, probes tau 0.5', fontsize=9,
+                 color=CL_MUT)
+        fig.suptitle(r'Topological point ($E_Z$ 0.30 meV, $\phi=\pi$): end LDOS near zero energy vs disorder, probes attached',
+                     x=0.01, ha='left', fontsize=12.5, fontweight='semibold')
+        st.save_fig(fig, 'disldos2_spectra', dpi=140)
+        plt.close(fig)
+        # 2. E = 0 profiles along the junction, seed 0, sep point
+        fig, axs = plt.subplots(1, 2, figsize=(12.0, 4.6), sharey=True, layout='constrained')
+        nx = PROF.shape[-1]
+        y_nm = (np.arange(nx) + 0.5) * A - nx * A / 2
+        for k in range(2):
+            a = axs[k]
+            P = PROF[0, k, :, 0]                                              # (W, nx)
+            pm = a.pcolormesh(y_nm, np.arange(len(DL2_W)), P, cmap='magma',
+                              norm=LogNorm(max(P.max() * 1e-4, 1e-6), P.max()), shading='nearest')
+            a.set_xlabel('position along the junction (nm)')
+            a.set_title(KT[k] + ', sample 0', loc='left', fontsize=10.5)
+        axs[0].set_yticks(range(len(DL2_W)), [f'{w:g}' for w in DL2_W])
+        axs[0].set_ylabel('disorder W (meV)')
+        fig.colorbar(pm, ax=axs, label='LDOS at E = 0 (1/meV per column)', shrink=0.85)
+        fig.suptitle('Where the zero-energy weight sits along the junction (topological point, probes attached)', x=0.01,
+                     ha='left', fontsize=12.5, fontweight='semibold')
+        st.save_fig(fig, 'disldos2_profiles', dpi=140)
+        plt.close(fig)
+        # 3. summary: fraction with peaks at both ends and with det r < 0, sep and triv
+        fig, axs = plt.subplots(1, 2, figsize=(12.0, 4.4), sharey=True, layout='constrained')
+        for a_i, ip in enumerate(DL2_PTS):
+            a = axs[a_i]
+            for k, ls in ((0, '-'), (1, '--')):
+                both = (pkL[a_i, k] & pkR[a_i, k]).mean(-1) * 100
+                top = (dr5[a_i, k] < 0).mean(-1) * 100
+                a.plot(DL2_W, both, color='#2a78d6', ls=ls, lw=2, marker='o', ms=5,
+                       label=f'end peaks at both ends, {KT[k]}')
+                a.plot(DL2_W, top, color='#eb6834', ls=ls, lw=2, marker='s', ms=5,
+                       label=rf'det r < 0 ($\tau$ 0.5), {KT[k]}')
+            a.set_xlabel('disorder W (meV)')
+            a.set_title(('topological point ' if ip == 0 else 'trivial control ') +
+                        rf'($E_Z$ {DIS_PTS[ip][1]}, $\phi$ = {DIS_PTS[ip][2] / np.pi:g}$\pi$)', loc='left', fontsize=10.5)
+            a.grid(color=CL_GRID, lw=0.6)
+            a.set_ylim(-3, 103)
+        axs[0].set_ylabel('disorder samples (%)')
+        fig.legend(*axs[0].get_legend_handles_labels(), frameon=False, fontsize=9, ncol=2, loc='outside lower center')
+        fig.suptitle('Zero-energy end peaks and det r vs disorder strength (probes attached)', x=0.01, ha='left',
+                     fontsize=12.5, fontweight='semibold')
+        st.save_fig(fig, 'disldos2_summary', dpi=140)
+        plt.close(fig)
+    print("figures: plots/disldos2_spectra.png, disldos2_profiles.png, disldos2_summary.png", flush=True)
+
+
+
+# =============================================================================
+# PART 'eptopo'  (2026-11-30)  DO THE PROBES EXTEND THE ZERO-ENERGY REGION BEYOND THE BULK TOPOLOGICAL ONE?
+# Pair poles (ep_point, k = 16 -> the 8 nearest 0 by |Re|) of the thesis junction (mixed 16, mu_C 0.7) across the bulk
+# boundary, for ET_PAIRS = (tau_L, tau_R) including closed (0, 0) and one probe only (Pikulin-Nazarov geometry).
+#   phase sweep: E_Z 0.30, phi 0 .. pi;   field sweep: phi = pi, E_Z 0 .. 0.40
+# Bulk Q (ribbon invariant) on the same grids.  'Pinned' = both pair poles on Re = 0 with different widths (ep_between):
+# an EP segment.  Question (advisor): does non-Hermiticity (probe loss) pin a zero-energy pole where the bulk is trivial,
+# i.e. extend the zero-energy region (Pikulin & Nazarov 2013 pole transition; San-Jose et al. 2016)?
+# Figures plots/eptopo_plane.png (pole trajectories in the complex plane, as nh_why_poles (a)), eptopo_phi.png,
+# eptopo_field.png.
+# =============================================================================
+
+ET_PAIRS = ((0.0, 0.0), (0.3, 0.3), (0.5, 0.5), (0.5, 0.1), (0.8, 0.2), (0.8, 0.0))
+ET_PHI = np.round(np.linspace(0.0, np.pi, 101), 6)
+ET_EZ_PHI = 0.30
+ET_EZ = np.round(np.arange(0.0, 0.4001, 0.005), 4)
+
+
+def et_point(sweep, pair, x):
+    tl, tr_ = ET_PAIRS[int(pair)]
+    if int(sweep) == 0:
+        return ep_point(float(ET_PHI[int(x)]), tl, tr_, E_Z=ET_EZ_PHI, k=16)
+    return ep_point(np.pi, tl, tr_, E_Z=float(ET_EZ[int(x)]), k=16)
+
+
+def et_q(sweep, x):
+    q = junction('mixed', 0.7)
+    E_Z, phi = (ET_EZ_PHI, float(ET_PHI[int(x)])) if int(sweep) == 0 else (float(ET_EZ[int(x)]), np.pi)
+    return st.invariant(q.params(E_Z=E_Z, phi=phi), st.n_S_of(q))
+
+
+# %% [eptopo] --- 1. SCANS ---
+if run_part('eptopo'):
+    ETQ = [np.ravel(st.run_scan(partial(et_q, s), {'x': np.arange(n)}, f'scharf_absEPTOPO_Q{nm}_mixed', n_workers=2, chunksize=4))
+           for s, n, nm in ((0, len(ET_PHI), 'phi'), (1, len(ET_EZ), 'EZ'))]       # bulk Q, cached (was recomputed per run)
+    ETV = [st.run_scan(partial(et_point, s), {'pair': np.arange(len(ET_PAIRS)), 'x': np.arange(n)},
+                       f'scharf_absEPTOPO_{nm}_mixed', n_workers=12, chunksize=1)
+           for s, n, nm in ((0, len(ET_PHI), 'phi'), (1, len(ET_EZ), 'EZ'))]
+    print("eptopo: scans done", flush=True)
+
+
+# %% [eptopo] --- 2. NUMBERS ---
+if run_part('eptopo'):
+    K = EP_K
+    print("\n  [eptopo] thesis junction; pinned = both pair poles at Re = 0, different widths (EP segment)")
+    for s, (nm, X, unit) in enumerate((('phase, E_Z 0.30', ET_PHI / np.pi, 'pi'), ('field, phi = pi', ET_EZ, 'meV'))):
+        Q = ETQ[s]
+        top = Q < 0
+        print(f"    {nm}: bulk Q = -1 at {X[top].min():.3f}-{X[top].max():.3f} {unit}" if top.any() else f"    {nm}: no Q = -1")
+        for p, pr in enumerate(ET_PAIRS):
+            R = ETV[s][p]
+            pin = ep_between(R)
+            ez = np.abs(R[:, 0]) < 1e-3                                       # a pole at Re = 0 (pinned or exact zero)
+            print(f"      ({pr[0]:g}, {pr[1]:g}): pinned at {int(pin.sum()):3d} points ({int((pin & top).sum())} in Q = -1, "
+                  f"{int((pin & ~top).sum())} in Q = +1);  lowest pole at Re = 0: {int(ez.sum())} "
+                  f"({int((ez & ~top).sum())} in Q = +1);  max width of the pair {np.max(-R[:, K:K + 2]):.2f} ueV")
+
+
+# %% [eptopo] --- FIGURES ---
+if run_part('eptopo'):
+    import matplotlib as mpl
+    K = EP_K
+    with plt.rc_context(CL_RC):
+        # 1. complex plane, phase sweep: one panel per probe pair, colour = phi, hollow = bulk trivial
+        fig, axs = plt.subplots(2, 3, figsize=(13.5, 8.2), layout='constrained')
+        cmap = mpl.colormaps['viridis']
+        for p, pr in enumerate(ET_PAIRS):
+            a = axs.flat[p]
+            R = ETV[0][p]
+            for j in range(2):
+                for top in (True, False):
+                    s = (ETQ[0] < 0) == top
+                    a.scatter(R[s, j], -R[s, K + j], c=ET_PHI[s] / np.pi, cmap=cmap, vmin=0, vmax=1, s=16,
+                              marker='o', edgecolors='none' if top else cmap(ET_PHI[s] / np.pi),
+                              facecolors=None if top else 'none', lw=0.9)
+            a.axvline(0, color=CL_MUT, lw=0.8)
+            a.set_title(('closed junction' if pr == (0.0, 0.0) else rf'probes $\tau_L$ {pr[0]:g}, $\tau_R$ {pr[1]:g}'),
+                        loc='left', fontsize=10.5)
+            a.set_xlabel(r'Re $\lambda$ ($\mu$eV)')
+            a.set_ylabel(r'width $-$Im $\lambda$ ($\mu$eV)')
+            a.grid(color=CL_GRID, lw=0.6)
+            lim = max(1.0, np.nanmax(np.abs(R[:, :2])))
+            a.set_xlim(-1.05 * lim, 1.05 * lim)
+        sm = mpl.cm.ScalarMappable(norm=mpl.colors.Normalize(0, 1), cmap=cmap)
+        fig.colorbar(sm, ax=axs, label=r'$\phi/\pi$', shrink=0.7)
+        fig.suptitle(r'Pair poles in the complex plane along $\phi$ ($E_Z$ 0.30 meV): filled = bulk topological, '
+                     'hollow = bulk trivial', x=0.01, ha='left', fontsize=12.5, fontweight='semibold')
+        st.save_fig(fig, 'eptopo_plane', dpi=140)
+        plt.close(fig)
+        # 2./3. Re and width of the pair vs the sweep variable, bulk Q = -1 shaded, EP segments marked
+        for s, (fname, X, xl) in enumerate((('eptopo_phi', ET_PHI / np.pi, r'$\phi/\pi$  ($E_Z$ 0.30 meV)'),
+                                            ('eptopo_field', ET_EZ, r'$E_Z$ (meV)  ($\phi = \pi$)'))):
+            fig, axs = plt.subplots(2, len(ET_PAIRS), figsize=(15.5, 5.8), sharex=True, layout='constrained')
+            top = ETQ[s] < 0
+            for p, pr in enumerate(ET_PAIRS):
+                R = ETV[s][p]
+                pin = ep_between(R)
+                for r, (vals, yl) in enumerate(((np.abs(R[:, :2]), r'splitting $|$Re $\lambda|$ ($\mu$eV)'),
+                                                 (-R[:, K:K + 2], r'width $-$Im $\lambda$ ($\mu$eV)'))):
+                    a = axs[r, p]
+                    for x0, x1 in zip(*[X[np.flatnonzero(np.diff(np.r_[0, top.astype(int), 0]) == d) -
+                                          (0 if d == 1 else 1)] for d in (1, -1)]):
+                        a.axvspan(x0, x1, color='#2a78d6', alpha=0.08, lw=0)
+                    ylo = (1e-4, 5e-4)[r]                               # fixed rows: widths span 1e-3 .. 50 ueV
+                    a.plot(X, np.maximum(vals[:, 0], ylo), color=CL_INK, lw=1.6)
+                    a.plot(X, np.maximum(vals[:, 1], ylo), color='#eb6834', lw=1.6, ls='-' if r == 0 else '--')
+                    if r == 0:                                          # closed-junction splitting eps on every panel
+                        a.plot(X, np.maximum(np.abs(ETV[s][0][:, 0]), ylo), color=CL_MUT, lw=1.2, ls='--',
+                               label=r'closed junction: splitting $\varepsilon$')
+                        if p == 0:
+                            a.legend(loc='lower left', fontsize=8.5, frameon=False)
+                    a.scatter(X[pin], np.full(pin.sum(), 1.5 * ylo), s=8, color='#eb6834', marker='|')
+                    a.set_yscale('log')
+                    a.set_ylim(ylo, (200.0, 100.0)[r])
+                    a.grid(color=CL_GRID, lw=0.6)
+                    if p == 0:
+                        a.set_ylabel(yl)
+                    if r == 1:
+                        a.set_xlabel(xl)
+                axs[0, p].set_title('closed' if pr == (0.0, 0.0) else rf'$\tau$ {pr[0]:g} / {pr[1]:g}', loc='left',
+                                    fontsize=10.5)
+            fig.suptitle('Pair poles across the bulk boundary: blue band = bulk topological, ticks at the bottom = '
+                         'EP segment (both poles pinned at Re = 0)', x=0.01, ha='left', fontsize=12, fontweight='semibold')
+            st.save_fig(fig, fname, dpi=140)
+            plt.close(fig)
+    print("figures: plots/eptopo_plane.png, eptopo_phi.png, eptopo_field.png", flush=True)
+
+
+
+# =============================================================================
+# PART 'disez'  (2026-11-30)  DISORDER-AVERAGED LDOS(E, E_Z): end and middle of the thesis junction (mixed 16, mu_C 0.7,
+# phi = pi), probes tau 0.5 attached (params_transport).  E >= 0 computed on DZ_E and mirrored (e + h LDOS is even in E
+# by particle-hole symmetry) to -Delta..Delta.  Disorder configs DZ_CFG (kind 'box' = uncorrelated, width W; 'gauss' =
+# Gaussian-correlated lambda 50 nm, rms given), DZ_SEEDS each, arithmetic mean over seeds.  Clean bulk topological gap
+# +-Delta_top(E_Z) from [gapdesign] (W 100, mixed 16, mu_C 0.7) overlaid.
+# Figures plots/disez_end.png, disez_mid.png.
+# =============================================================================
+
+DZ_E = np.array([0, 1, 2, 3, 4, 6, 8, 10, 13, 16, 20, 25, 30, 40, 50, 60, 75, 90, 110, 130, 150, 175, 200, 225, 250.0])
+DZ_EZ = np.round(np.arange(0.0, 0.8001, 0.05), 3)
+DZ_CFG = (('clean', 'box', 0.0), ('uncorrelated, W 4 meV (rms 1.15)', 'box', 4.0 / np.sqrt(12)),
+          ('uncorrelated, W 8 meV (rms 2.31)', 'box', 8.0 / np.sqrt(12)),
+          (r'smooth $\lambda$ 50 nm, rms 0.29 meV', 'gauss', 1.0 / np.sqrt(12)),
+          (r'smooth $\lambda$ 50 nm, rms 0.58 meV', 'gauss', 2.0 / np.sqrt(12)))
+DZ_SEEDS = np.arange(3)
+
+
+def dz_point(cfg, seed, E_Z):
+    _, kind, rms = DZ_CFG[int(cfg)]
+    q = junction('mixed', 0.7, tau=0.5)
+    if rms > 0:
+        q = (st.disordered(q, rms, int(seed), dist='box') if kind == 'box' else
+             st.disordered(q, rms, int(seed), corr=50.0, dist='gauss'))
+    J = st.myf.FourTerminalJunction(q.params_transport(E_Z=float(E_Z)))
+    nx = J.p.nx
+    cols = list(range(10)) + list(range(nx // 2 - 5, nx // 2 + 5)) + list(range(nx - 10, nx))
+    D = []
+    for k in range(0, len(DZ_E), 5):
+        e, h = st.myf.LocalGreen(J, DZ_E[k:k + 5] * 1e-3 / q.t, cols=cols).ldos(np.pi)
+        D.append((e + h).sum(axis=2) / q.t)
+    D = np.concatenate(D)
+    return np.r_[0.5 * (D[:, :10].sum(1) + D[:, 20:].sum(1)), D[:, 10:20].sum(1)]
+
+
+# %% [disez] --- 1. SCANS (clean once, disordered configs x seeds) ---
+if run_part('disez'):
+    DZ0 = st.run_scan(partial(dz_point, 0, 0), {'E_Z': DZ_EZ}, 'scharf_absDISEZ_clean_mixed', n_workers=12, chunksize=1)
+    DZD = st.run_scan(dz_point, {'cfg': np.arange(1, len(DZ_CFG)), 'seed': DZ_SEEDS, 'E_Z': DZ_EZ},
+                      'scharf_absDISEZ_dis_mixed', n_workers=12, chunksize=1)
+    nE = len(DZ_E)
+    DZ_END = [DZ0[:, :nE]] + [DZD[c, :, :, :nE].mean(0) for c in range(len(DZ_CFG) - 1)]      # (E_Z, E) per config
+    DZ_MID = [DZ0[:, nE:]] + [DZD[c, :, :, nE:].mean(0) for c in range(len(DZ_CFG) - 1)]
+    print("disez: scans done", flush=True)
+    print("\n  [disez] end LDOS at E = 0 (seed mean, 1/meV) along E_Z:")
+    print("    E_Z      " + " ".join(f"{e:5.2f}" for e in DZ_EZ))
+    for c, (nm, _, _) in enumerate(DZ_CFG):
+        print(f"    {nm[:34]:34s} " + " ".join(f"{v:5.1f}" for v in DZ_END[c][:, 0]))
+
+
+# %% [disez] --- FIGURES ---
+if run_part('disez'):
+    from matplotlib.colors import LogNorm
+    _g = np.load(st.DATA / 'scharf_absGD_topo_a10.npz')
+    _v = _g['values'][list(_g['axis_W']).index(100.0), 0, list(_g['axis_mu_C']).index(0.7)]
+    _gap = np.interp(DZ_EZ, _g['axis_E_Z'], np.where(_v[:, 0] < 0, _v[:, 1] * 1e3, np.nan), left=np.nan)
+    EF = np.r_[-DZ_E[:0:-1], DZ_E]                                            # -250 .. 250 ueV
+    with plt.rc_context(CL_RC):
+        for fname, DATA, where in (('disez_end', DZ_END, 'at the junction ends (left/right averaged)'),
+                                   ('disez_mid', DZ_MID, 'in the middle of the junction')):
+            allv = np.concatenate([d.ravel() for d in DATA])
+            vmax = np.nanpercentile(allv, 99.5)
+            norm = LogNorm(vmax * 1e-3, vmax)
+            lev = np.geomspace(vmax * 1e-3, vmax, 25)
+            fig, axs = plt.subplots(1, len(DZ_CFG), figsize=(17.0, 4.8), sharey=True, layout='constrained')
+            for c, (nm, _, _) in enumerate(DZ_CFG):
+                a = axs[c]
+                M = np.c_[DATA[c][:, :0:-1], DATA[c]]                         # (E_Z, EF) mirrored
+                cs = a.contourf(DZ_EZ, EF, np.clip(M, vmax * 1e-3, vmax).T, levels=lev, norm=norm, cmap='magma')
+                a.plot(DZ_EZ, _gap, color='white', lw=1, ls='--')
+                a.plot(DZ_EZ, -_gap, color='white', lw=1, ls='--')
+                a.axvline(0.6, color='white', lw=0.8, ls=':')
+                a.set_title(nm, loc='left', fontsize=10)
+                a.set_xlabel(r'$E_Z$ (meV)')
+            axs[0].set_ylabel(r'energy $E$ ($\mu$eV)')
+            fig.colorbar(cs, ax=axs, label='LDOS (1/meV), mean over disorder samples', shrink=0.85,
+                         ticks=[1e-2, 1e-1, 1, 10, 100])
+            fig.suptitle(rf'LDOS {where} vs energy and field ($\phi = \pi$, probes $\tau$ 0.5; dashed: clean bulk gap '
+                         rf'$\pm\Delta_{{top}}$; dotted: $E_Z$ 0.6 meV $\approx$ 2.1 T)', x=0.01, ha='left', fontsize=12,
+                         fontweight='semibold')
+            st.save_fig(fig, fname, dpi=140)
+            plt.close(fig)
+    print("figures: plots/disez_end.png, plots/disez_mid.png", flush=True)
+
+
+
+# =============================================================================
+# PART 'epmap'  (2026-11-30)  PAIR POLES OVER THE (phi, E_Z) PLANE: thesis junction (mixed 16, mu_C 0.7, tc 1, L 2 um),
+# probes (tau_L, tau_R) in EM_PAIRS.  Poles on E_Z 0-1.5 meV step 0.05 (covers the whole Q = -1 region, top at ~1.36),
+# 31 phases over 2 pi (the maps are not symmetric in phi; ~16 pts/min, the 0.025 x 61 grid would take ~11.5 h); bulk Q on
+# the finer grid (step 0.025, 61 phases) for a sharper boundary contour.  Per point the two poles with the smallest |Re E| (ep_point, k = 16):
+# |Re lambda| (0 between EPs), narrow and broad width -Im lambda; EP segments (both on Re = 0) outlined, bulk Q = -1
+# boundary dashed.  Figure plots/epmap_mixed.png.
+# =============================================================================
+
+EM_PAIRS = ((0.5, 0.5), (0.5, 0.3), (0.8, 0.2))      # symmetric / weakly / strongly asymmetric
+EMQ_EZ = np.round(np.arange(0.0, 1.5001, 0.025), 4)                     # bulk-Q grid
+EMQ_PHI = np.round(np.linspace(0.0, 2 * np.pi, 61), 6)
+EM_EZ, EM_PHI = EMQ_EZ[::2], EMQ_PHI[::2]                               # pole grid (every 2nd Q point)
+
+
+def em_q(E_Z, phi):
+    q = junction('mixed', 0.7)
+    return st.invariant(q.params(E_Z=float(E_Z), phi=float(phi)), st.n_S_of(q))
+
+
+def em_point(pair, E_Z, phi):
+    tl, tr_ = EM_PAIRS[int(pair)]
+    return ep_point(float(phi), tl, tr_, E_Z=float(E_Z), k=16)
+
+
+# %% [epmap] --- 1. SCAN ---
+if run_part('epmap'):
+    EMQ = np.asarray(st.run_scan(em_q, {'E_Z': EMQ_EZ, 'phi': EMQ_PHI}, 'scharf_absEPMAP_Q_mixed', n_workers=12,
+                                 chunksize=4)).reshape(len(EMQ_EZ), len(EMQ_PHI))     # sign of Pf, fine grid
+    EM_Q = EMQ[::2, ::2]                                                                 # on the pole grid
+    print(f"epmap: bulk Q done, Q = -1 on {np.mean(EMQ < 0):.1%}", flush=True)
+    EMV = st.run_scan(em_point, {'pair': np.arange(len(EM_PAIRS)), 'E_Z': EM_EZ, 'phi': EM_PHI},
+                      'scharf_absEPMAP2_mixed', n_workers=12, chunksize=1)          # (pair, E_Z, phi, 2 EP_K + 1)
+    print("epmap: scan done", flush=True)
+    print("\n  [epmap] fraction of the (phi, E_Z <= 1.5) map, pinned = both pair poles at Re = 0 (EP segment):")
+    for p, pr in enumerate(EM_PAIRS):
+        R = EMV[p].reshape(-1, EMV.shape[-1])
+        pin = ep_between(R).reshape(len(EM_EZ), len(EM_PHI))
+        top = EM_Q < 0
+        print(f"    {pr}: pinned {pin.mean():.1%} of the map; inside Q = -1 {pin[top].mean():.1%}, outside "
+              f"{pin[~top].mean():.1%};  narrow width median in / out of Q = -1: "
+              f"{np.median(np.min(-R[:, EP_K:EP_K + 2], 1).reshape(pin.shape)[top]):.3f} / "
+              f"{np.median(np.min(-R[:, EP_K:EP_K + 2], 1).reshape(pin.shape)[~top]):.3f} ueV")
+
+
+# %% [epmap] --- FIGURE ---
+if run_part('epmap'):
+    from matplotlib.colors import LogNorm
+    X = EM_PHI / np.pi
+    with plt.rc_context(CL_RC):
+        fig, axs = plt.subplots(len(EM_PAIRS), 3, figsize=(14.5, 4.4 * len(EM_PAIRS)), sharex=True, sharey=True,
+                                layout='constrained')
+        specs = ((r'splitting $|$Re $\lambda|$', LogNorm(1e-2, 1e2), 'magma'),
+                 (r'narrow width $\min(-$Im $\lambda)$', LogNorm(1e-3, 1e2), 'viridis'),
+                 (r'broad width $\max(-$Im $\lambda)$', LogNorm(1e-3, 1e2), 'viridis'))
+        for p, pr in enumerate(EM_PAIRS):
+            R = EMV[p]
+            Re = np.abs(R[..., :2]).max(-1)
+            W = -R[..., EP_K:EP_K + 2]
+            pin = ep_between(R.reshape(-1, R.shape[-1])).reshape(Re.shape)
+            for c, (lab, norm, cmap) in enumerate(specs):
+                a = axs[p, c]
+                Z = (Re, W.min(-1), W.max(-1))[c]
+                im = a.pcolormesh(X, EM_EZ, np.clip(Z, norm.vmin, norm.vmax), norm=norm, cmap=cmap, shading='nearest')
+                a.contour(EMQ_PHI / np.pi, EMQ_EZ, (EMQ < 0).astype(float), levels=[0.5], colors='white', linewidths=1.3,
+                          linestyles='--')
+                a.contour(X, EM_EZ, pin.astype(float), levels=[0.5], colors='#2a78d6', linewidths=1.6)
+                a.axhline(0.6, color='white', lw=0.8, ls=':')
+                if p == 0:
+                    fig.colorbar(im, ax=axs[:, c], label=lab + r' ($\mu$eV)', location='top', shrink=0.8, aspect=30)
+                if c == 0:
+                    a.set_ylabel(rf'$E_Z$ (meV)   [$\tau_L$ {pr[0]:g}, $\tau_R$ {pr[1]:g}]')
+                if p == len(EM_PAIRS) - 1:
+                    a.set_xlabel(r'$\phi/\pi$')
+        fig.suptitle(r'Pair poles over $(\phi, E_Z)$: white dashed = bulk topological boundary (Q = $-1$ inside), blue = '
+                     r'EP segment (both poles on Re = 0), dotted = $E_Z$ 0.6 meV', x=0.01, ha='left', fontsize=12,
+                     fontweight='semibold')
+        st.save_fig(fig, 'epmap_mixed', dpi=140)
+        plt.close(fig)
+    print("figure: plots/epmap_mixed.png", flush=True)

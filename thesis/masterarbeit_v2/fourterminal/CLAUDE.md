@@ -1103,7 +1103,22 @@ ep_mixed_tauL<t>[_tauR0.5].png, ep_fine_mixed_tauL<t>.png; caches scharf_absSpec
     spectral weight largest between EPs; length only via the overlap t'/t.  Pikulin & Nazarov PRB 87, 235421 -- 'pole
     transition' = change of the number of purely imaginary S-matrix poles, offset from the bulk transition by ~ v/L, can
     occur in the trivial region; one lead; conductance peaks approach zero bias but 'never merge' (narrow ZBP on a wider
-    dip).  => OPEN and possibly new: EP-segment width vs L (end Majoranas: eps ~ e^{-L/xi_M} -> exponential growth; the
+    dip).  [FULL TEXT 2026-11-27 (ar5iv HTML via a fetch agent; eqs. (6), (8) seen only as flattened LaTeX -- check the
+    PDF): 1D single-channel Dirac wire H = v k s_z + a s_y (no k_F, so NO splitting oscillation), ONE normal lead with
+    wire reflection r at the contact; poles from S = r11 + r21 e^{i chi}(1 + r e^{i chi})^-1 r12 (eq. 5); pole transition =
+    two imaginary-axis poles collide, delta a = C delta eps^2 (eq. 8) -- a square-root branch point, i.e. an EP, word not
+    used; the far-end Majorana pole width eps~ ~ 2i a~ e^{-2|a~|}(1+r)/(1-r).  MAPPING (derived here): one lead = Gamma_R 0
+    in the 2x2 model -> EP at eps = Gamma_L / 2 (delta_eff = Gamma_L / 2), beyond it poles -i w+-, w+ ~ Gamma_L,
+    w- = |l1 l2| / w+ ~ eps^2 / Gamma_L; their width ~ e^{-2|a|} (= eps^2) x (1+r)/(1-r) (= 1/Gamma_L) is EXACTLY this
+    scaling.  Their 'never merge, narrow zero-bias dip' = det r = +1 at E = 0 for any eps != 0 with one lead (DERIVATIONS
+    5.4) with a dip as narrow as w-.  Differences: (1) no oscillation -> one transition, then all-imaginary for deeper a;
+    ours: eps ~ cos(k_osc L) e^{-L/xi_M} -> SEGMENTS bounded by EP pairs around each parity crossing, merging only when
+    delta_eff > eps over a lobe (tau_L 0.7-0.8 at E_Z 0.93 = their post-transition regime); (2) two probes: det r can be
+    -1 and EP count and sign det r are DIFFERENT invariants (product vs difference; EP segments in det r > 0 at strong
+    asymmetry, [ep3]); (3) they find no det r discussion and no thermal transport.  Their text says higher transmission
+    puts the transition closer to the bulk one (consistent with eps = Gamma_L / 2); the Fig. 2 caption values as
+    extracted (a0 -1.2 at r 0.86, -3.3 at r 0.34) say the opposite -- extraction or caption issue, unchecked.]
+    => OPEN and possibly new: EP-segment width vs L (end Majoranas: eps ~ e^{-L/xi_M} -> exponential growth; the
     trivial-regime EPs above are L-independent); finite-bias local / nonlocal conductance with two asymmetric probes in a
     realistic geometry; where EPs occur relative to Q and the gapless strip.
   - EP SEGMENT vs LENGTH (2026-11-18, [ep5], (tau_L, tau_R) = (0.3, 0.1)).  ALONG phi at E_Z 0.93 (plots/ep5_length_mixed.png):
@@ -1461,6 +1476,59 @@ ep_mixed_tauL<t>[_tauR0.5].png, ep_fine_mixed_tauL<t>.png; caches scharf_absSpec
   37.5 (mu_C 0.7, W 100) / 40.4 (mu_C 0.3, W 150); mu_C 0.1 at W 100 only 16 -- DEPLETING THE CENTRE DOES NOT HELP at
   realistic fields; Rashba 32 108 (mu_C 0.3, W 100).  Cap 0.8 (2.8 T): mixed 16 42.9 (mu_C 0.3, W 100), Rashba 32 122.
   W 50 maxima sit at the E_Z grid edge (topological beyond E_Z 2): underestimated, but unreachable fields anyway.
+* DISORDER LDOS WITH PROBES, FINE ENERGY GRID (2026-11-30, [disldos2], plots/disldos2_spectra.png, disldos2_profiles.png,
+  disldos2_summary.png, logs/study_tuning_disldos2.log).  NOTE: the earlier [dis] / [cdis] LDOS ALSO had the probes
+  attached (params_transport, tau 0.5); new here: 0-32 ueV grid, 4 seeds, det r alongside.  Disorder up to the hopping t
+  ~ 10 meV (box W 0-10, rms W/sqrt12 = 0-2.9; Gaussian lambda 50 with the same rms).  sep (E_Z 0.30, pi):
+  box: end peaks at both ends AND det r(0.5) < 0 in 4/4 up to W 4 (rms 1.15, 0.4 t); W 6: peaks 2/4, det r<0 3/4;
+  W 8-10: det r < 0 in 0/4 but end peaks in 2/4 (one end) -> disorder-made near-zero end states with det r > 0 at
+  W >~ 0.8 t.  Gaussian lambda 50: det r < 0 3/4, 1/4, 0/4 at W 1, 2, 3 (rms 0.29 / 0.58 / 0.87; [dfine] sigma_50 0.46);
+  end peaks 1/4, 2/4, 1/4 there, 0 from W 4.  Profiles (seed 0): box fills the middle with E = 0 weight at W 6; smooth
+  disorder W >= 3 EMPTIES the middle (E = 0 LDOS ~0 over -600..750 nm: depleted puddles), the ends stay bright.
+  triv (E_Z 0.30, phi 0): NO end peak and det r > 0 in every sample up to W 10, both disorder types.
+* POLE WIDTHS ACROSS THE BULK BOUNDARY (2026-11-30, [eptopo], plots/eptopo_plane.png, eptopo_phi.png, eptopo_field.png;
+  caches scharf_absEPTOPO_{phi,EZ}_mixed; thesis junction, pairs (0,0) (0.3,0.3) (0.5,0.5) (0.5,0.1) (0.8,0.2) (0.8,0)).
+  Along phi at E_Z 0.30 (bulk Q = -1 at 0.62-1.0 pi): EP pinning (both pair poles at Re = 0) ONLY inside Q = -1 for
+  tau_L <= 0.5; at tau_L 0.8 it starts 3 grid points (0.03 pi) BEFORE the bulk boundary (0.59 pi), where the closed
+  pair still has |Re| ~ 7 ueV but the broad width ~10 ueV exceeds it (overdamped) = Pikulin-Nazarov pole transition
+  shifted by ~Gamma/|d eps/d phi|.  The probes do not extend the topological phase (Q, Delta_top are ribbon/bulk
+  properties); they only pin Re = 0 slightly beyond it, with BROAD (~10 ueV), not protected, poles.  Clearest marker of
+  the boundary is the WIDTH: entering Q = -1 the pair width jumps x10-100 (0.05 -> 1-20 ueV; end-localised modes touch
+  the probes), the closed |Re| falls 70 -> < 0.01 ueV.  Along E_Z at pi: bulk Q = -1 from 0.01 meV, so no trivial side
+  in the 0-0.4 window -> uninformative for extension (would need the 1.36 meV upper boundary or a phase with a
+  finite-field lower boundary).  Equal bonds: only isolated EP points at the eps zeros; asymmetric: pinned throughout
+  Q = -1 (narrow pole 0.1-0.4 ueV at tau_R 0.1-0.2, 1.5e-3 = eta floor at tau_R 0).  Figure fix: width row had
+  sharey with the closed panel (off-scale) -> fixed limits.
+* POLE MAPS OVER (phi, E_Z) (2026-11-30, [epmap], plots/epmap_mixed.png, cache scharf_absEPMAP2_mixed = E_Z 0-1.5 step
+  0.05 x 31 phases x pairs (0.5,0.5) (0.5,0.3) (0.8,0.2); bulk Q on the 0.025 x 61 grid, scharf_absEPMAP_Q_mixed, Q = -1
+  on 60.9%; the old fine pole cache scharf_absEPMAP_mixed is partial, 221/11163).  Q = -1 region: diamond from (pi, 0) up
+  to 0.58 at phi = 0, upper boundary 1.2 (phi 0) - 1.36 (near pi).  WIDTH marks the boundary on all sides (lower AND
+  upper) for every pair: median narrow width in / out of Q = -1 = 4.9 / 0.61, 2.0 / 0.36, 1.0 / 0.25 ueV; broad width
+  at (0.8, 0.2) is ~30-50 ueV throughout Q = -1.  Splitting above E_Z ~0.6 = horizontal bands (eps oscillates with E_Z,
+  nearly phi-independent).  EP-pinned fraction inside / outside Q = -1: 3.8 / 1.0 % (equal bonds: isolated eps zeros
+  only), 43.8 / 0.8 % (0.5,0.3: pinned up to E_Z ~0.87, then only at eps zeros), 73.8 / 12.6 % (0.8,0.2: up to ~1.2).
+  Never-pinned finger at phi 0.7-0.95 pi (larger eps; maps NOT mirror-symmetric about pi, mixed SOC).  At (0.8,
+  0.2) pinning also OUTSIDE Q = -1: ~0.05 meV below the lower boundary and a block above the upper one (E_Z 1.3-1.5,
+  phi 1.5-2 pi) -> strong asymmetric probes pin trivial levels too; EP pinning is not a topology marker there, the width
+  jump is.
+* DISORDER-AVERAGED LDOS(E, E_Z) (2026-12-01, [disez], plots/disez_end.png, disez_mid.png; phi = pi, probes 0.5,
+  E_Z 0-0.8 step 0.05, only 3 seeds -> qualitative; E grid coarse above 30 ueV, so the continuum looks blocky).  Clean:
+  end zero-bias line from E_Z 0.05 (39 -> 8 /meV), middle empty inside +-Delta_top.  Uncorrelated W 4 (rms 1.15): end
+  ZBP kept 0.15-0.5 (34 -> 12), weakens above 0.55, middle gap partly filled at low field.  W 8 (rms 2.31): ZBP gone
+  except 0.35-0.4, middle gap full of subgap states.  Smooth lambda 50, rms 0.29: close to clean from E_Z 0.35, low-field
+  subgap states at +-20-40 ueV.  Smooth rms 0.58: end LDOS(0) erratic (12 at 0.05 = trivial), and zero-energy weight
+  appears in the MIDDLE at E_Z 0.3-0.6 -> zero modes moved off the ends (cf. CORRELATED DISORDER: sep lost at 0.58).
+* LARGE-GAP POINT vs DISORDER (2026-11-30, [r32dis], plots/r32dis_line.png, r32dis_compare.png, logs/study_tuning_r32dis.log):
+  Rashba 32, mu_C 0.3, W 100, L 2 um, phi = pi, probes tau 0.5 (+1).  Clean line: Q = -1 from E_Z 0.25; from 0.30 det r
+  -1.00 and Andreev 2.00 at tau 0.5, closed-junction eps 1e-4 - 2e-3 ueV (vs ~1 ueV at the thesis point), kappa 0 along
+  the whole line (eps << Gamma: probes win, no kappa = 1/2 resonance at this L and tau).  Working point E_Z 0.6 (2.07 T,
+  capped at 0.6 for thin Al), gap 108 ueV vs 24.6 ueV at the thesis sep point (E_Z 0.30; 37.5 is the max over E_Z).
+  Gaussian disorder, 12 seeds, sigma 0.2-2: sigma_50 (P(Q = -1, tau 1) = 1/2) 1.35 / 0.77 / 0.75 meV at lambda 20 / 50 /
+  100 vs 0.54 / 0.46 / 0.43 -> x 2.5 / 1.7 / 1.75 for a x4.4 gap: survival does NOT scale with the gap; sigma_50 /
+  Delta_top falls from ~17-22 to ~7-12.  White noise: never lost (both points).  Born l_tr at the R32 thresholds is 19-45
+  nm < 1/k_F = 58 nm (mu_C 0.3): k_F l < 1, Born invalid -- the mean-free-path comparison fails there (thesis thresholds
+  k_F l ~ 6-22, fine).  The slowest_mode xi (253 nm everywhere, trivial too) is NOT the Majorana length at this point.
+  The E_Z 0.8 run was stopped part-way (cache scharf_absR32DIS_mu0.3_EZ0.8, partial).
 * DEPLETED CENTRE (2026-11-26, [depl], plots/depl_transport_mixed.png, depl_spectrum_mixed.png; field cap shaded at
   E_Z 0.6 / 0.8): thesis junction at mu_C 0.1 / 0.3 / 0.7, phi = pi, E_Z 0.05-2, tau 0.5 (+ tau 1), 0 failed solves.
   Q = -1 (tau 1) from E_Z 0.40 / 0.25 / 0.05.  Depletion gives a clean strong-probe Andreev = 2 over E_Z ~0.45-1.1
@@ -1477,6 +1545,38 @@ ep_mixed_tauL<t>[_tauR0.5].png, ep_fine_mixed_tauL<t>.png; caches scharf_absSpec
   sigma than Q.  sigma scale at the sep point: survives sigma <= 0.3 meV for any lambda; lost by 0.5-0.6 for 20-100 nm.
   Advisor versions (one message each, same cache): plots/dfine_adv1_strength.png, dfine_adv2_meanfreepath.png,
   dfine_adv3_map.png.
+* det r > 0 vs E = 0 END-LDOS PEAK (2026-11-27, [zbp], plots/zbp_maps_mixed.png, zbp_vs_detr_mixed.png,
+  logs/study_tuning_zbp.log): [depl] line, every 2nd E_Z, end LDOS (first/last 10 columns) at E = 0-24 ueV with the
+  probes attached at the same tau as det r.  tau 0.5: det r < 0 -> ALWAYS a near-zero end peak (24 at E = 0, 3 split
+  <= 4 ueV, 0 none).  det r > 0 (33 points): 17 none, 13 split <= 4 ueV, 3 at E = 0.  Split by field: at E_Z <= 0.8
+  (<= 2.8 T) det r > 0 = the low-field trivial points (mu_C 0.1 / 0.3, E_Z 0.1-0.3): end LDOS 0.06-0.2 /meV, flat, no
+  peak; the one exception is mu_C 0.1 E_Z 0.4 (det r +0.6, at the bulk transition).  At E_Z >= 0.9 (beyond thin Al)
+  det r > 0 coexists with LARGE near-zero end LDOS (5-80 /meV, split by 0.5-4 ueV or at E = 0, e.g. mu_C 0.7 E_Z 1.7 /
+  1.9): trivial-by-det-r zero-bias peaks -> det r separates cases an end-LDOS / tunnelling measurement would not.
+  tau 1: LDOS broadened beyond the 24 ueV window, peak classes uninformative (zero/max ~ 1 for both signs).
+  Not checked: what the high-field states are (bulk trivial there, [gapdesign]); thermal broadening not applied.
+* IS "END PEAK <=> det r < 0" GENERAL AT REALISTIC FIELDS?  NO (2026-11-27, [zbpgen], plots/zbpgen_clean_mixed.png,
+  zbpgen_scatter_mixed.png, logs/study_tuning_zbpgen*.log).  Probes tau 0.5, left det r vs left-end LDOS (0-24 ueV);
+  peak = max within 4 ueV and >= 3x LDOS(16 ueV) (2x / 5x change counts by a few).  Clean: mu_C 0.1/0.4/0.7/1.2 x phi
+  0..pi (pi/8) x E_Z 0.2-0.8 (144); disorder: mu_C 0.7, sigma 0.4/0.6, lambda 20/100, 4 seeds, phi 0/pi/2/pi, E_Z 0.3/0.6
+  (96); 0 failed solves.  Bulk Q, Delta_top from the ribbon at each (mu_C, phi, E_Z).
+      class                  clean: bulk Q -1 / +1     disorder: Q -1 / +1
+      peak, det r < 0             55 / 1                  37 / 0
+      peak, det r > 0             15 / 4                   9 / 0
+      no peak, det r < 0           1 / 1                   3 / 0
+      no peak, det r > 0          17 / 50                 15 / 32
+  (1) A peak with det r > 0 is mostly a TOPOLOGICAL bulk with a small gap (clean 0-14 ueV, disorder 5-49) and split
+  Majoranas (peaks often at 1-4 ueV, det r 0.1-1): the probe does not resolve them (DERIVATIONS 5.4), not a failure of
+  det r.  (2) 4 TRIVIAL-BULK END PEAKS, det r > 0 in all four: mu_C 0.7 phi 0.75 pi E_Z 0.2 (broad 1-8 ueV band, det r
+  +0.84); mu_C 1.2 (phi 0, 0.125 pi at E_Z 0.8; 0.625 pi at 0.4) with kappa 0.63-0.67 > 1/2 (more than one channel), det r
+  +0.06..+0.33 -> a ZBP alone is fooled, det r rejects them.  (3) det r < 0 with trivial bulk: 2, both mu_C 1.2 (phi
+  0.125 pi E_Z 0.6: det r -0.10, kappa 0.86; phi 0.5 pi E_Z 0.4: -0.55, 0.44).  [2026-11-30, from the caches: at mu_C 1.2
+  the bulk is gapless or nearly so on the WHOLE grid (Q = -1 gaps <= 4.4 ueV, many 0) -> bulk coherence length >> L, the
+  finite junction cannot follow the bulk invariant there.  (0.5 pi, 0.4) is adjacent to the bulk boundary (Q -1 at E_Z
+  0.6); (0.125 pi, 0.6) has kappa 0.86 > 1/2 (more than one channel).  Irrelevant experimentally (gap << disorder).]
+  mu_C 1.2 is the problem zone.  (4) Disorder
+  set: no trivial-bulk peaks (but only 2 trivial (phi, E_Z) combos sampled).  Summary: det r < 0 => bulk Q = -1 in 96 of 98;
+  peak => bulk Q = -1 in 116 of 121; peak => det r < 0 fails in 28 of 121 (23 %), det r < 0 => peak in 5 of 98 (5 %).
 
 ## Numerics — measured on the GRESTA point unless stated
 (eta-as-absorption is general; the xi-tracking solver limit is about xi_ribbon,

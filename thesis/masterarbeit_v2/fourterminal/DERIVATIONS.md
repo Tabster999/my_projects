@@ -516,7 +516,8 @@ $$
   each process twice.
 - In a finite junction $\det r$ follows the Majoranas' overlap, not only the bulk phase (§5.1).
 
-**Code:** [tools.py:272-283](computations/tools.py#L272-L283).
+**Code:** [tools.py:296-309](computations/tools.py#L296-L309).
+- Why the sign is the competition between splitting and probe coupling, in pole form: §5.4.
 
 ---
 
@@ -627,6 +628,125 @@ $2\Gamma_F$. His coupling $\Gamma_F$ (**Eq. (9)**) is normalised differently: $\
   - the stricter version, which also requires $Q=-1$ and $|\kappa-\tfrac12(1-\det r^2)|<0.01$:
     [study_mixed.py:285-288](computations/study_mixed.py#L285-L288).
   - It marks an $\varepsilon\approx\Gamma$ region, never a protected plateau.
+
+### 5.4 Why $\det r$ measures the competition between splitting and probe coupling (pole form)
+This rewrites §5.1 in terms of the poles of the open junction (§7.7), because the poles are what the full model gives
+directly. It shows which combination of the poles each observable depends on. Notation: $\varepsilon=E_M$ is the
+closed-junction splitting; $\Gamma_L=\Gamma_1$ and $\Gamma_R=\Gamma_2$ are the one-probe widths, i.e. the pole width
+with only that probe attached, $\Gamma_L=-\mathrm{Im}(\lambda_1+\lambda_2)\big|_{\tau_R=0}$.
+
+**Model [follows from source].** Nilsson et al. Eqs. (1)–(3), in the Majorana basis $(\gamma_L,\gamma_R)$:
+
+$$
+H=\begin{pmatrix}0&i\varepsilon\\-i\varepsilon&0\end{pmatrix},\qquad
+H_\mathrm{eff}=H-i\begin{pmatrix}\Gamma_L&0\\0&\Gamma_R\end{pmatrix}.
+$$
+
+- Particle–hole symmetry makes $H$ imaginary antisymmetric and the lead couplings real in this basis.
+- Each probe couples to its own Majorana only, so the loss matrix is diagonal ($c=0$ in §7.7).
+
+**Poles [follows from source].** $\det(E-H_\mathrm{eff})=(E+i\Gamma_L)(E+i\Gamma_R)-\varepsilon^2=(E-\lambda_1)(E-\lambda_2)$.
+So Nilsson's $Z=-(E-\lambda_1)(E-\lambda_2)$, and
+
+$$
+\lambda_1+\lambda_2=-i(\Gamma_L+\Gamma_R),\qquad
+\lambda_1\lambda_2=-(\varepsilon^2+\Gamma_L\Gamma_R),\qquad
+\Big(\frac{\lambda_1-\lambda_2}{2}\Big)^2=\varepsilon^2-\tfrac14(\Gamma_L-\Gamma_R)^2 .
+$$
+
+- Particle–hole symmetry: the sum is purely imaginary and the product real and negative, so
+  $\lvert\lambda_1\lambda_2\rvert=\varepsilon^2+\Gamma_L\Gamma_R$.
+- The squared half-difference is the discriminant of §7.7. Its sign separates a split pair ($>0$), an EP ($=0$)
+  and the EP segment ($<0$, both poles on the imaginary axis).
+
+**Green function at the left end [follows from source].** Inverting the $2\times2$ matrix:
+
+$$
+G_{LL}(E)=\frac{E+i\Gamma_R}{(E-\lambda_1)(E-\lambda_2)},\qquad
+G_{LR}(E)=\frac{i\varepsilon}{(E-\lambda_1)(E-\lambda_2)} .
+$$
+
+**Reflection.** Only one channel of the left probe couples to $\gamma_L$. All others are reflected trivially and
+contribute $+1$ to $\det r$ (§5.1: $|\tanh\lambda_n|=1$). For the coupled channel, Mahaux–Weidenmüller (Nilsson
+Eq. (2)) gives $r_1=1-2i\Gamma_LG_{LL}$.
+- Check: one isolated Majorana ($\varepsilon=0$, $\Gamma_R=0$) gives $G_{LL}(0)=-i/\Gamma_L$ and $r_1=-1$, the
+  perfect Andreev reflection of §4.5.
+- In general, at $E=0$ the denominator is $\lambda_1\lambda_2$:
+
+$$
+\boxed{\det r=1-\frac{2\Gamma_L\Gamma_R}{\lvert\lambda_1\lambda_2\rvert}
+=\frac{\varepsilon^2-\Gamma_L\Gamma_R}{\varepsilon^2+\Gamma_L\Gamma_R}}
+\qquad(\text{§5.1 with }x^2=\varepsilon^2/\Gamma_L\Gamma_R).
+$$
+
+**Transmission.** $t=-2i\sqrt{\Gamma_L\Gamma_R}\,G_{LR}$, so
+
+$$
+|t|^2=\frac{4\Gamma_L\Gamma_R\,\varepsilon^2}{(\varepsilon^2+\Gamma_L\Gamma_R)^2},\qquad r_1^2+|t|^2=1,\qquad
+\kappa/\kappa_0=\tfrac12|t|^2=\tfrac12(1-\det r^2).
+$$
+
+- The transmitted channel is one Majorana channel, so it carries $\kappa_0/2$ (Akhmerov et al., §4.5).
+- Energy dependence:
+
+$$
+\frac{\kappa(E)}{\kappa(0)}=\frac{\lvert\lambda_1\lambda_2\rvert^2}{\lvert(E-\lambda_1)(E-\lambda_2)\rvert^2}
+=\frac{\lvert\lambda_1\lambda_2\rvert^2}{\big(E^2-\lvert\lambda_1\lambda_2\rvert\big)^2+(\Gamma_L+\Gamma_R)^2E^2}.
+$$
+
+**Physics [derived here].**
+- **The sign of $\det r$ is a competition.** $\det r<0$ iff $\sqrt{\Gamma_L\Gamma_R}>\varepsilon$: the probes
+  couple to the end Majoranas more strongly than the Majoranas couple to each other.
+
+  | regime | $\det r$ | $\kappa(0)/\kappa_0$ | what happens |
+  |---|---|---|---|
+  | $\varepsilon\ll\sqrt{\Gamma_L\Gamma_R}$ | $\to-1$ | $\to0$ | each Majorana is locked to its own probe; local Andreev reflection, nothing crosses |
+  | $\varepsilon\gg\sqrt{\Gamma_L\Gamma_R}$ | $\to+1$ | $\to0$ | the pair is one ordinary level at $\pm\varepsilon$, off resonance at $E=0$ |
+  | $\varepsilon=\sqrt{\Gamma_L\Gamma_R}$ | $0$ | $\tfrac12$ | matched: one Majorana channel is fully transmitted between the probes |
+
+  - The probe side is the **geometric mean** of the two couplings: a weak left probe is compensated by a strong right
+    one.
+  - The matching is the same as for resonant transmission through two coupled levels, each with its own lead (full
+    transmission when the inter-level coupling equals the lead width).
+- **Why $\Gamma_R$ enters the left reflection.** With $\Gamma_R=0$, $\det r=\varepsilon^2/\varepsilon^2=+1$ for every
+  $\varepsilon\neq0$: a finite closed wire seen from one end at $E=0$ is always "trivial", because its two Majoranas form
+  one fermion. The right probe opens the far end. Only then can the left probe see an unpaired Majorana. This is the
+  finite-junction counterpart of Fulga et al.'s requirement of an infinite wire or an open far end.
+- **Topological is a bulk property; $\det r$ is the junction plus its probes.**
+  - The bulk invariant (§6.2) fixes whether there is one Majorana at each end.
+  - The finite length hybridises them, $\varepsilon\sim e^{-L/\xi_M}$ (§7.4).
+  - $\det r$ at a probe coupling $\tau$ then says whether that probe resolves them individually. A topological bulk with
+    $\varepsilon>\sqrt{\Gamma_L\Gamma_R}$ gives $\det r>0$. Example [computed, 2026-11-26, CLAUDE.md "DEPLETED
+    CENTRE"]: $\mu_C$ 0.7, $E_Z$ 0.9–1.3 meV, $\phi=\pi$ has the bulk gap open, $\det r<0$ at $\tau=1$ and $\det r>0$ at
+    $\tau=0.5$.
+  - This is why $\mathcal Q$ is taken at $\tau=1$ (strong probes) as the proxy for the bulk invariant.
+  - $\det r=0$ is also reached at a bulk gap closing (§4.5), where the transmitted channel is a bulk state, not the pair.
+- **Which combination of the poles controls what.**
+
+  | combination | controls |
+  |---|---|
+  | product $\lvert\lambda_1\lambda_2\rvert=\varepsilon^2+\Gamma_L\Gamma_R$ | everything at $E=0$: $\det r$, $\mathcal Q$, $\kappa(0)$; $\kappa(0)=\tfrac12$ needs $\lvert\lambda_1\lambda_2\rvert=2\Gamma_L\Gamma_R$ |
+  | sum $-i(\Gamma_L+\Gamma_R)$ | the total loss into the probes |
+  | difference (discriminant) | split pair vs EP segment, and with the product the shape of $\kappa(E)$ |
+
+  - Finite temperature follows the pole nearest $E=0$: $\min\lvert\lambda\rvert=\sqrt{\lvert\lambda_1\lambda_2\rvert}$ for
+    a split pair. In the EP segment it is the narrow pole $w_-=\lvert\lambda_1\lambda_2\rvert/w_+$.
+  - At a fixed product, a larger difference therefore lowers the temperature at which $\kappa$ is lost.
+  - The product is smooth through an EP, so $\kappa(E=0)$ cannot see the EPs.
+
+**Checked on the full model [computed, 2026-11-24, CLAUDE.md, section on why inside and outside the EPs differ].** Here
+$\Gamma_L$, $\Gamma_R$ are the one-probe pole widths and $\lambda_{1,2}$ the two-probe poles (§7.7), each extracted
+independently; nothing is fitted.
+- $\det r=1-2\Gamma_L\Gamma_R/\lvert\lambda_1\lambda_2\rvert$ holds to $\le0.04$ for all [ep8] probe pairs, except
+  strong equal probes: 0.8/0.6 gives 0.066, and 0.8/0.8 fails outright. There a probe also reaches the far Majorana
+  ($c\neq0$, §7.7) or the next states, so the loss matrix is no longer diagonal.
+- $\kappa=\tfrac12(1-\det r^2)$ holds to 0.019.
+- $\kappa(E)/\kappa(0)$ holds to median $10^{-4}$ for $E\le20$ $\mu$eV ([ep7]).
+- $k_BT_{1/2}=0.35\,\min\lvert\lambda\rvert$, with p10–p90 range 0.28–0.49 (5 probe pairs × 121 phases).
+
+Code: [study_tuning.py:3572](computations/study_tuning.py#L3572) ([nh] cell 3, `nh_thalf`), figure
+`plots/nh_why_poles_mixed.png`; poles from `nh_spectrum` [tools.py:774](computations/tools.py#L774); $\det r$ from
+`det_r` [tools.py:296](computations/tools.py#L296).
 
 ---
 
@@ -841,6 +961,21 @@ $$
   [study_tuning.py:1710](computations/study_tuning.py#L1710).
 - Context: Li & Trauzettel, arXiv:2507.23022, have this structure for a p-wave junction with a loss
   $-iV\delta(x)$, for $Z\ll1$. They were read through the arXiv HTML, not checked against the LaTeX source.
+- Context: Pikulin & Nazarov, PRB 87, 235421 (2013), arXiv:1211.5580 (read through the arXiv HTML; their Eqs. (6), (8)
+  not checked against the PDF). They define a "pole transition" of a finite wire: the number of $S$-matrix poles on the
+  imaginary axis changes when two such poles collide, $\delta a=C\,\delta\varepsilon^2$ (their Eq. (8)). That is a
+  square-root branch point, i.e. an EP of the kind above, though they do not use the word.
+  - Their geometry has **one** lead. **[derived here]** In the diagonal model that is $\Gamma_R=0$: the EP sits at
+    $\varepsilon=\Gamma_L/2$, and beyond it the poles are $-iw_\pm$ with $w_+\approx\Gamma_L$ and
+    $w_-=\lvert\lambda_1\lambda_2\rvert/w_+\approx\varepsilon^2/\Gamma_L$.
+  - Their width of the far-end Majorana, $\tilde\varepsilon\approx2i\tilde a\,e^{-2|\tilde a|}(1+r)/(1-r)$ (text after
+    their Eq. (8)), has exactly this scaling. $e^{-2|\tilde a|}\propto\varepsilon^2$, and $(1+r)/(1-r)\propto1/\Gamma_L$,
+    with $r$ the wire reflection at the contact.
+  - Their "peaks never merge, narrow zero-bias dip" is $\det r=+1$ at $E=0$ for a single lead (§5.4), with a dip as
+    narrow as $w_-$.
+  - Their wire has no Fermi-momentum oscillation, so there is one transition, beyond which all poles are imaginary. With
+    $\varepsilon\propto\cos(k_\mathrm{osc}L+\varphi_0)$ (§7.4) the imaginary-pole region becomes segments bounded by EP
+    pairs around each parity crossing.
 
 **Two-Majorana reduction from the full model [derived here].** Project the probe self-energies onto the lossless
 pair, with no fitting:
@@ -870,8 +1005,9 @@ Code: [tools.py:300](computations/tools.py#L300).
 | $G$ | $\mathcal T^{ee}-\mathcal T^{he}$ | [tools.py:296](computations/tools.py#L296) | Gresta Eqs. (3), (5) |
 | $\kappa$ | $\mathcal T^{ee}+\mathcal T^{he}$; kernel $\frac{3}{\pi^2}x^2W_\mathrm{el}$ | [tools.py:296](computations/tools.py#L296), [transport.py:118](my_functions/transport.py#L118) | Gresta Eqs. (4), (6); Klees Sec. IV and App. C |
 | local Andreev | $R_{eh}+R_{he}$ | [tools.py:296](computations/tools.py#L296) | follows from Klees App. C; Flensberg Eq. (13); Law–Lee–Ng |
-| $\det r$ | $-1+i\Gamma^{1/2}G_{LL}\Gamma^{1/2}$ | [tools.py:272](computations/tools.py#L272) | LM Eqs. (5), (8); Fulga Table I; Akhmerov Eq. (3) |
+| $\det r$ | $-1+i\Gamma^{1/2}G_{LL}\Gamma^{1/2}$ | [tools.py:296](computations/tools.py#L296) | LM Eqs. (5), (8); Fulga Table I; Akhmerov Eq. (3) |
 | two-Majorana $\kappa$, $\det r$ | $\frac{2x^2}{(1+x^2)^2}$, $\frac{x^2-1}{x^2+1}$ | [study_tuning.py:467](computations/study_tuning.py#L467) | follows from Nilsson Eqs. (1)–(6) (limit stated after their Eq. (8)); $\kappa(\det r)$ also from Akhmerov Eq. (3) |
+| $\det r$, $\kappa(E)$ from the poles | $1-2\Gamma_L\Gamma_R/\lvert\lambda_1\lambda_2\rvert$; $\lvert\lambda_1\lambda_2\rvert^2/\lvert(E-\lambda_1)(E-\lambda_2)\rvert^2$ (§5.4) | [study_tuning.py:3572](computations/study_tuning.py#L3572) | follows from Nilsson Eqs. (1)–(6); checked on the full model |
 | $\Gamma$ (direct) | HWHM of $R_{he}(E)$ | [study_mixed.py:91](computations/study_mixed.py#L91) | follows from Nilsson Eqs. (4)–(6); Flensberg Eq. (13) |
 | $Q$ | $\mathrm{sgn\,Pf}\tilde B(0)\,\mathrm{sgn\,Pf}\tilde B(\pi)$ | [tools.py:177](computations/tools.py#L177) | Kitaev Eq. (26); Wimmer (Parlett–Reid) |
 | $\xi_M$, $k_\mathrm{osc}$ | $-a/\ln\lvert\lambda\rvert$, $\lvert\arg\lambda\rvert/a$ | [study_oscillation.py:69](computations/study_oscillation.py#L69) | modes: Kwant Eqs. (5)–(6); $\xi_M$, $k_\mathrm{osc}$ derived here |
