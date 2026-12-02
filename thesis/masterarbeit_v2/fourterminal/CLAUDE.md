@@ -1511,6 +1511,63 @@ ep_mixed_tauL<t>[_tauR0.5].png, ep_fine_mixed_tauL<t>.png; caches scharf_absSpec
   0.2) pinning also OUTSIDE Q = -1: ~0.05 meV below the lower boundary and a block above the upper one (E_Z 1.3-1.5,
   phi 1.5-2 pi) -> strong asymmetric probes pin trivial levels too; EP pinning is not a topology marker there, the width
   jump is.
+* DOES Delta_top DECIDE EP PINNING? (2026-12-01, [epgap], plots/epgap_mixed.png, logs/study_tuning_epgap.log; caches
+  scharf_absEPGAP_{line,map,qlow}_mixed; bulk Q, Delta_top, xi_M vs the [epfield] line and the [epmap] grid every 2nd
+  point; checks: line Q fine vs coarse 100 %, line vs [ep5] bulk to 0.04 ueV / 1 nm, map Q vs [epmap] Q 100 %).
+  AUC = P(x_pinned < x_split) over Q = -1 points; < 0.5 = LARGER x pins.  LINE (phi 1.742 pi, tau_R 0.1, 133 fields):
+  Delta_top 5-54 ueV (peak E_Z 0.825) is a weak, reversed predictor (AUC 0.56 / 0.34 / 0.18 at tau_L 0.3 / 0.5 / 0.7);
+  xi_M (296-1309 nm) and the envelope Delta_top e^(-L/xi_M) predict it well (0.91-0.94 vs |eps| ceiling 0.99-1.00);
+  Spearman |eps| vs xi_M +0.85, vs Delta_top -0.10.  |eps| lobe max / envelope 2.5-5.4 (Rashba 1.6-1.9).  MAP (58.6 %
+  Q = -1): xi_M / envelope lose their power (0.64-0.78 / 0.49-0.75) because of the near-gapless strip at phi
+  0.75-1 pi (Delta_top ~ 0, envelope tiny, never pinned); Delta_top AUC 0.68 / 0.31 / 0.10 for (0.5,0.5) / (0.5,0.3) /
+  (0.8,0.2); pinned share per Delta_top quartile (0-9 / 9-24 / 24-43 / 43-81 ueV) 18/49/51/63 % (0.5,0.3), 29/73/95/100 %
+  (0.8,0.2).  Reading: Delta_top acts as a GATE (near-gapless -> no pinning; larger gap -> more pinning for strong
+  asymmetric probes), not as the splitting scale; along E_Z at fixed phi the splitting (xi_M) decides.  Mechanism of
+  "larger gap pins more" (probe width vs gap) NOT checked.  E_Z alone AUC 0.84-0.85 (low field pins).
+* ANDREEV vs det r (2026-12-01, scratch check on the [detrmap] cache, no study part): zero-bias local Andreev (e^2/h)
+  vs 1 - det r inside Q = -1: median |diff| 0.035 / 0.031 / 0.022 for (0.5,0.5) / (0.5,0.3) / (0.45,0.45), 0.31 for
+  (0.8,0.2); 95th pct 0.48 (1.5 at 0.8,0.2).  "Andreev > 1" = sign of det r on 95-96 % (86 % at 0.8,0.2).  det r < 0
+  covers 48-59 % of Q = -1 and 0.1-2.3 % outside.  4-channel relation observed, not derived; finite T not applied.
+* det r OVER (phi, E_Z) PER PROBE PAIR (2026-12-01, [detrmap], plots/detrmap_mixed.png, cache scharf_absDETRMAP_mixed;
+  E = 0, T = 0, the [epmap] Q grid; pairs (0.5,0.5) (0.5,0.3) (0.8,0.2) + control (0.45,0.45) with ~ the Gamma_L Gamma_R of
+  (0.8,0.2)).  det r < 0 share inside / outside Q = -1: 58.7 / 2.3, 48.5 / 0.3, 49.4 / 0.1, 53.0 / 1.6 %.  Overlap (inter /
+  union) of the det r < 0 regions (0.8,0.2) vs (0.45,0.45): 0.90 -> the PRODUCT decides (Nilsson), confirmed in the full
+  model.  |det r| < 0.2 inside Q = -1: 7.5 / 5.6 / 6.2 / 6.6 %; at E_Z <= 0.8 every det r ~ 0 point lies inside Q = -1.
+  End LDOS part (scharf_absDETRLDOS_mixed) PAUSED at 20/244 (~20 min/point under load).
+* FINITE-T kappa MAP, ASYMMETRIC vs EQUAL PROBES (2026-12-01, [ktmap], plots/ktmap_mixed.png, cache
+  scharf_absKTMAP_mixed; DIRECT NEGF kappa(E) on 0 + 32 log energies 0.02-32 ueV, tools.thermal; E_Z <= 0.8 step 0.05 x
+  31 phases; the two-pole shortcut FAILS here: 0.032 / 0.006 vs direct 0.076 / 0.062 at 10 / 20 mK on a kappa(0) = 0.50
+  point -- states beyond the pair inside the 20 mK window).  PREDICTION 'moderate asymmetry (0.5,0.3) gives more kappa ~ 1/2
+  and survives 20 mK' FAILED.  Neutral (|G| < 0.1 kappa) kappa >= 0.45 at 0 / 10 / 20 mK: (0.5,0.5) 5 / 2 / 0, (0.5,0.3)
+  24 / 0 / 0, (0.8,0.2) 15 / 0 / 0; neutral kappa >= 0.3 at 10 mK 20 / 9 / 0; max kappa(20 mK) 0.37 / 0.23 / 0.11; median
+  kappa(20)/kappa(0) on kappa(0) >= 0.45: 0.39 / 0.21 / 0.05.  Of the (0.5,0.5) neutral kappa(20 mK) >= 0.3 points 7 / 11 sit
+  ON the bulk Q boundary (gap closing, not end-Majorana resonances), 4 inside.  => asymmetry enlarges the T = 0 kappa ~ 1/2
+  area x5 (narrow pinned pole) but that area is the T-fragile one ([ep7] / [nh] again); equal probes win from 10 mK.
+  Experimental value of asymmetry: only Gamma_L Gamma_R must be tuned (unequal barriers are fine), and one strong + one
+  weak probe allow local + nonlocal measurement in one device (finite-T local Andreev NOT computed).
+* ETA CHECK WITH ASYMMETRIC PROBES (2026-12-02, [etacheck], plots/etacheck_mixed.png, logs/study_tuning_etacheck.log;
+  phi = pi, pairs (0.5,0.5) (0.8,0.2) x E_Z 0.3 / 0.9, eta_rel x 0.01 / 0.1 / 1 / 10; production eta = 0.0025 ueV).
+  Every quantity is LINEAR in eta (x10 change = 10 x the x0.1 change), so x0.01 ~ the eta -> 0 limit.  Production vs
+  eta -> 0: kappa <= 7.5e-4, G <= 3e-5, det r <= 1.9e-3 (absolute); pole widths <= 0.4 % (largest: the 0.35 ueV
+  pinned narrow pole of (0.8,0.2) at E_Z 0.3; relative error ~ eta / width), broad widths <= 0.01 %; end LDOS(0) and
+  LDOS(1 ueV) <= 0.7 % (left and right end).  Pinned poles have |Re| ~ 1e-12 ueV at every eta.  => eta does not
+  affect any asymmetric-probe result; it matters only for widths approaching ~0.1 ueV (cf. the [dark] floors, run at
+  eta_rel 1e-7).  Side observation: (0.8,0.2), E_Z 0.3: right (weak-probe) end LDOS(0) 151 vs 16 at 1 ueV = the narrow
+  pinned pole sits at the WEAKLY coupled end.
+* LOCAL ANDREEV AT EACH PROBE vs T (2026-12-02, [ktand], plots/ktand_EZ0.5_mixed.png, ktand_EZ0.8_mixed.png, cache
+  scharf_absKTAND_mixed, logs/study_tuning_ktand.log; direct NEGF, both sides of channels_at_phi, 0 + 35 log energies to
+  90 ueV, 31 phases, pairs (0.5,0.5) (0.5,0.3) (0.8,0.2), E_Z 0.5 / 0.8 only).  Q = -1 phases, A = zero-bias local
+  Andreev (e^2/h), median at 0 / 10 / 20 / 50 mK:
+      E_Z 0.5 (ends separated, kappa ~ 0):  strong side A_L 2.00 / 1.86 / 1.61 / 1.08 (0.5,0.5), 2.00 / 2.01 / 2.00 / 1.90
+        (0.8,0.2); weak side A_R of (0.8,0.2) 1.98 / 0.73 / 0.42 / 0.18.  Trivial phases (Q = +1): A_L 0.9-1.1 at 0.8 -> the
+        strong probe separates topological (2) from trivial (~1) up to 50 mK.
+      E_Z 0.8 (eps ~ Gamma): A_L of (0.8,0.2) RISES with T, 1.06 / 1.53 / 1.70 / 1.81 (the narrow E = 0 dip of width ~ the
+        narrow pole is averaged out; the Gamma_L ~ 48 ueV Lorentzian stays) while its kappa dies (max 0.50 / 0.13 / 0.05 /
+        0.03).  (0.5,0.5): A 1.51 / 1.40 / 1.35 / 1.03, kappa max 0.49 / 0.40 / 0.30 / 0.14.
+  => a strong probe (Gamma_L >> k_B T) gives a 50 mK-robust quantised zero-bias peak; a weak probe's local AND nonlocal
+  signals are thermally fragile.  No pair gives robust 2e^2/h AND kappa ~ 1/2 at 20 mK: the strong probe's local signal
+  and the pair's kappa are T-robust in opposite regimes.  Finite-T kappa rises at E_Z 0.5 near the Q boundaries (bulk
+  gap closing in the thermal window; 0.27 at 50 mK for (0.5,0.5)).  Only two fields -- NOT a map.
 * DISORDER-AVERAGED LDOS(E, E_Z) (2026-12-01, [disez], plots/disez_end.png, disez_mid.png; phi = pi, probes 0.5,
   E_Z 0-0.8 step 0.05, only 3 seeds -> qualitative; E grid coarse above 30 ueV, so the continuum looks blocky).  Clean:
   end zero-bias line from E_Z 0.05 (39 -> 8 /meV), middle empty inside +-Delta_top.  Uncorrelated W 4 (rms 1.15): end

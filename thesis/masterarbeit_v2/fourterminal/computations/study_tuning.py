@@ -40,6 +40,12 @@ PARTS (one per former script; the cells of each part are tagged [part]):
   disldos2     (2026-11-30)  STUDY: do the zero-energy end peaks survive disorder up to ~t?  probes attached, fine E grid, det r
   eptopo       (2026-11-30)  STUDY: pair poles across the bulk boundary (phi, E_Z): do the probes extend the zero-energy region?
   disez        (2026-11-30)  PLOTS: disorder-averaged LDOS(E, E_Z) at the ends and the middle, -Delta..Delta, probes tau 0.5
+  epgap        (2026-12-01)  STUDY: does Delta_top decide where the pair sits between EPs?  bulk Q, Delta_top, xi_M on the
+                             [epfield] line and the [epmap] grid vs the pole data
+  ktmap        (2026-12-01)  PLOTS: kappa at 0/10/20 mK over (phi, E_Z <= 0.8) for 3 probe pairs (poles + kappa(0)), direct NEGF check
+  muscan       (2026-12-01)  PLOTS: mu_C 0-0.7 and mu_N 1-8 at phi pi: det r, kappa, bulk Q and the end LDOS(E, E_Z)
+  etacheck     (2026-12-01)  CHECK: eta x 0.01-10 on det r, kappa, pole widths, end LDOS with unequal probes
+  detrmap      (2026-12-01)  PLOTS: det r < 0 over (phi, E_Z) for 4 probe pairs (product control) + end LDOS(E, E_Z)
   epmap        (2026-11-30)  PLOTS: pair poles (splitting, narrow / broad width, EP segments) over (phi, E_Z) with the bulk Q boundary
   gapdesign    (2026-11-25)  STUDY: which width W, SOC (strength, Rashba vs mixed) and mu_C give the largest Delta_top at phi = pi?
 
@@ -59,7 +65,7 @@ from study_oscillation import slowest_mode
 
 PARTS = ('topology', 'coupling', 'tuning', 'maps', 'leads', 'spectrum', 'ep', 'ep2', 'ep3', 'ep4', 'ep5', 'ep6', 'ep7', 'ep8',
          'ep9', 'nh', 'trans', 'barr', 'chern', 'clean', 'dark', 'detphi', 'epfield', 'regimes', 'gamma', 'classes',
-         'dis', 'cdis', 'gapdesign', 'disfig', 'dfine', 'depl', 'zbp', 'zbpgen', 'r32dis', 'disldos2', 'eptopo', 'disez', 'epmap')
+         'dis', 'cdis', 'gapdesign', 'disfig', 'dfine', 'depl', 'zbp', 'zbpgen', 'r32dis', 'disldos2', 'eptopo', 'disez', 'epmap', 'detrmap', 'etacheck', 'muscan', 'ktmap', 'epgap', 'ktand')
 _SELECTED = {a for a in sys.argv[1:] if a in PARTS}
 
 
@@ -7336,3 +7342,750 @@ if run_part('epmap'):
         st.save_fig(fig, 'epmap_mixed', dpi=140)
         plt.close(fig)
     print("figure: plots/epmap_mixed.png", flush=True)
+
+
+
+# =============================================================================
+# PART 'detrmap'  (2026-12-01)  WHERE det r < 0 OVER (phi, E_Z) FOR DIFFERENT PROBES, AND THE END LDOS.
+# Thesis junction (mixed 16, mu_C 0.7, tc 1, L 2 um).  Probe pairs DM_PAIRS = the three [epmap] pairs + the symmetric
+# control (0.45, 0.45), whose product Gamma_L Gamma_R ~ that of (0.8, 0.2) (one-probe widths at the [ep8] reference
+# point: Gamma_1(0.8) 47.6, Gamma_1(0.2) 0.97 -> sqrt 6.8 ueV; Gamma_1(0.45) ~ 6.4 interpolated).  Two-Majorana model:
+# det r < 0 <=> eps < sqrt(Gamma_L Gamma_R), set by the PRODUCT only -> the (0.8, 0.2) and (0.45, 0.45) regions should
+# match if the model holds.
+#   1. det r, kappa(T = 0), G at E = 0 on the bulk-Q grid of [epmap] (E_Z 0-1.5 step 0.025, 61 phases), transport_phis
+#      (one RGF set-up per (pair, E_Z), all phases).  Figure plots/detrmap_mixed.png.
+#   2. LDOS(E, E_Z) at phi = pi, LEFT end and RIGHT end separately (10 columns each), E 0-100 ueV mirrored (e + h LDOS
+#      is even in E), same E_Z grid; det r < 0 ranges at pi marked.  Figure plots/detrldos_mixed.png.
+# =============================================================================
+
+DM_PAIRS = ((0.5, 0.5), (0.5, 0.3), (0.8, 0.2), (0.45, 0.45))
+DM_E = np.array([0, 0.25, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 23, 26, 30, 34, 38, 42, 47, 52, 58,
+                 64, 70, 78, 86, 94, 100.0])                                  # ueV
+
+
+def dm_tr(pair, E_Z):
+    tl, tr_ = DM_PAIRS[int(pair)]
+    q = junction('mixed', 0.7, tau=tl)
+    return st.transport_phis(q, float(E_Z), EMQ_PHI, tau_R=tr_)             # (phi, 5): kappa, G, andreev, det r, n_bad
+
+
+def dm_ldos(pair, E_Z):
+    tl, tr_ = DM_PAIRS[int(pair)]
+    q = junction('mixed', 0.7, tau=tl)
+    p = q.params_transport(E_Z=float(E_Z))
+    J = st.myf.FourTerminalJunction(p)
+    J.lead_R = st.myf.FourTerminalJunction(st.replace(p, tc_barr=float(tr_))).lead_R   # right probe bond tau_R
+    nx = J.p.nx
+    cols = list(range(10)) + list(range(nx - 10, nx))
+    D = []
+    for k in range(0, len(DM_E), 4):
+        e, h = st.myf.LocalGreen(J, DM_E[k:k + 4] * 1e-3 / q.t, cols=cols).ldos(np.pi)
+        D.append((e + h).sum(axis=2) / q.t)
+    D = np.concatenate(D)                                                     # (E, 20 columns)
+    return np.r_[D[:, :10].sum(1), D[:, 10:].sum(1)]                          # [left (E), right (E)]
+
+
+# %% [detrmap] --- 1. det r MAP ---
+if run_part('detrmap'):
+    EMQ = np.asarray(st.run_scan(em_q, {'E_Z': EMQ_EZ, 'phi': EMQ_PHI}, 'scharf_absEPMAP_Q_mixed', n_workers=12,
+                                 chunksize=4)).reshape(len(EMQ_EZ), len(EMQ_PHI))
+    DMT = st.run_scan(dm_tr, {'pair': np.arange(len(DM_PAIRS)), 'E_Z': EMQ_EZ}, 'scharf_absDETRMAP_mixed',
+                      n_workers=12, chunksize=1)                              # (pair, E_Z, phi, 5)
+    if np.nansum(DMT[..., 4]):
+        print(f"    WARNING: {int(np.nansum(DMT[..., 4]))} failed lead solves", flush=True)
+    top = EMQ < 0
+    neg = DMT[..., 3] < 0
+    print("\n  [detrmap] share of the (phi, E_Z) map with det r < 0, inside / outside bulk Q = -1:")
+    for p, pr in enumerate(DM_PAIRS):
+        print(f"    {pr}: {neg[p][top].mean():.1%} / {neg[p][~top].mean():.1%};  kappa(0) median inside Q = -1: "
+              f"{np.median(DMT[p, ..., 0][top]):.3f}")
+
+    def dm_overlap(a, b):
+        return (a & b).sum() / max((a | b).sum(), 1)
+
+    print(f"    overlap (intersection / union) of the det r < 0 regions: (0.8, 0.2) vs (0.45, 0.45) "
+          f"{dm_overlap(neg[2], neg[3]):.2f};  (0.8, 0.2) vs (0.5, 0.5) {dm_overlap(neg[2], neg[0]):.2f};  "
+          f"(0.5, 0.3) vs (0.5, 0.5) {dm_overlap(neg[1], neg[0]):.2f}", flush=True)
+
+
+# %% [detrmap] --- 1. FIGURE ---
+if run_part('detrmap'):
+    X = EMQ_PHI / np.pi
+    with plt.rc_context(CL_RC):
+        fig, axs = plt.subplots(2, len(DM_PAIRS), figsize=(17.5, 8.6), sharex=True, sharey=True, layout='constrained')
+        for r in range(2):
+            for p, pr in enumerate(DM_PAIRS):
+                Z, cmap, vmin, vmax = ((DMT[p, ..., 3], 'RdBu_r', -1, 1), (DMT[p, ..., 0], 'viridis', 0, 1))[r]
+                a = axs[r, p]
+                im = a.pcolormesh(X, EMQ_EZ, Z, cmap=cmap, vmin=vmin, vmax=vmax, shading='nearest')
+                a.contour(X, EMQ_EZ, top.astype(float), levels=[0.5], colors='#555555', linewidths=1.4,
+                          linestyles='--')
+                a.contour(X, EMQ_EZ, DMT[p, ..., 3], levels=[0.0], colors='black', linewidths=1.0)
+                if r == 0:
+                    a.set_title(rf'$\tau_L$ {pr[0]:g}, $\tau_R$ {pr[1]:g}', fontsize=11)
+                else:
+                    a.set_xlabel(r'$\phi/\pi$')
+                if p == 0:
+                    a.set_ylabel(r'$E_Z$ (meV)')
+            fig.colorbar(im, ax=axs[r, :], label=(r'$\det r$', r'$\kappa/\kappa_0$ at $T = 0$')[r], shrink=0.9)
+        fig.suptitle(r'$\det r$ (top) and $\kappa$ (bottom) at $E = 0$: black = $\det r = 0$ (blue side: '
+                     r'$\det r < 0$), grey dashed = bulk $Q = -1$ boundary.  (0.8, 0.2) and (0.45, 0.45) have about the '
+                     r'same $\Gamma_L\Gamma_R$', x=0.01, ha='left', fontsize=12, fontweight='semibold')
+        st.save_fig(fig, 'detrmap_mixed', dpi=130)
+        plt.close(fig)
+    print("figure: plots/detrmap_mixed.png", flush=True)
+
+
+# %% [detrmap] --- 2. LDOS AT THE TWO ENDS, phi = pi ---
+if run_part('detrmap'):
+    DML = st.run_scan(dm_ldos, {'pair': np.arange(len(DM_PAIRS)), 'E_Z': EMQ_EZ}, 'scharf_absDETRLDOS_mixed',
+                      n_workers=10, chunksize=1)                              # (pair, E_Z, 2 nE)
+    ipi = int(np.argmin(np.abs(EMQ_PHI - np.pi)))
+    nE = len(DM_E)
+    print("\n  [detrmap] phi = pi: E_Z ranges (meV) with det r < 0, and median LDOS(E = 0) left / right there (1/meV):")
+    for p, pr in enumerate(DM_PAIRS):
+        m = DMT[p, :, ipi, 3] < 0
+        edges = np.flatnonzero(np.diff(np.r_[0, m.astype(int), 0]))
+        rng = ', '.join(f"{EMQ_EZ[s]:.3f}-{EMQ_EZ[e - 1]:.3f}" for s, e in zip(edges[::2], edges[1::2]))
+        ll = np.median(DML[p, m, 0]) if m.any() else np.nan
+        rr = np.median(DML[p, m, nE]) if m.any() else np.nan
+        print(f"    {pr}: {rng or 'none'};  LDOS(0) L / R {ll:.1f} / {rr:.1f}", flush=True)
+    from matplotlib.colors import LogNorm
+    EF = np.r_[-DM_E[:0:-1], DM_E]
+    vmax = np.nanpercentile(DML, 99.5)
+    norm = LogNorm(vmax * 1e-3, vmax)
+    lev = np.geomspace(vmax * 1e-3, vmax, 25)
+    with plt.rc_context(CL_RC):
+        fig, axs = plt.subplots(2, len(DM_PAIRS), figsize=(17.5, 8.4), sharex=True, sharey=True, layout='constrained')
+        for p, pr in enumerate(DM_PAIRS):
+            m = DMT[p, :, ipi, 3] < 0
+            for r, side in enumerate(('left', 'right')):
+                a = axs[r, p]
+                D = DML[p, :, r * nE:(r + 1) * nE]
+                M = np.c_[D[:, :0:-1], D]
+                cs = a.contourf(EMQ_EZ, EF, np.clip(M, vmax * 1e-3, vmax).T, levels=lev, norm=norm, cmap='magma')
+                a.fill_between(EMQ_EZ, 92, 100, where=m, color='#3fa9f5', step='mid', lw=0)
+                a.set_ylim(-100, 100)
+                if r == 0:
+                    a.set_title(rf'$\tau_L$ {pr[0]:g}, $\tau_R$ {pr[1]:g}', fontsize=11)
+                else:
+                    a.set_xlabel(r'$E_Z$ (meV)')
+                if p == 0:
+                    a.set_ylabel(rf'{side} end: $E$ ($\mu$eV)')
+        fig.colorbar(cs, ax=axs, label='LDOS (1/meV), 10 columns at the end', shrink=0.85,
+                     ticks=[1e-2, 1e-1, 1, 10, 100])
+        fig.suptitle(r'LDOS at the left (top) and right (bottom) end, $\phi = \pi$; blue bar on top = $\det r < 0$ '
+                     r'(bulk $Q = -1$ for $E_Z$ 0.01-1.36 meV)', x=0.01, ha='left', fontsize=12, fontweight='semibold')
+        st.save_fig(fig, 'detrldos_mixed', dpi=130)
+        plt.close(fig)
+    print("figure: plots/detrldos_mixed.png", flush=True)
+
+
+
+# =============================================================================
+# PART 'etacheck'  (2026-12-01)  ETA DEPENDENCE OF THE ASYMMETRIC-PROBE QUANTITIES.  Production eta (params_transport):
+# eta_rel_transport 1e-5 Delta = 0.0025 ueV, used by transport, poles and LDOS alike.  Checked before (2026-11-11):
+# kappa linear in eta, <= 7.7e-4 at production eta.  NOT checked: the narrow pole (0.1-0.4 ueV), the end LDOS(E = 0)
+# and det r with unequal probes.  Points: pairs (0.5, 0.5), (0.8, 0.2) x E_Z 0.3 / 0.9 at phi = pi, eta x 0.01 / 0.1 /
+# 1 / 10.  Per point: kappa, G, det r (transport), pair |Re lambda|, narrow / broad width (poles, k = 16), LDOS at
+# E = 0 and 1 ueV at the left / right end (10 columns).  Figure plots/etacheck_mixed.png.
+# =============================================================================
+
+EC_PAIRS = ((0.5, 0.5), (0.8, 0.2))
+EC_EZ = np.array([0.3, 0.9])
+EC_F = np.array([0.01, 0.1, 1.0, 10.0])
+
+
+def ec_point(pair, E_Z, f):
+    tl, tr_ = EC_PAIRS[int(pair)]
+    q = st.replace(junction('mixed', 0.7, tau=tl), eta_rel_transport=1e-5 * float(f))
+    tr = st.transport_phis(q, float(E_Z), [np.pi], tau_R=tr_)[0]                    # kappa, G, andreev, det r, n_bad
+    P, _ = st.nh_spectrum(q, float(E_Z), [np.pi], tl, tr_, k=16)
+    pair_ = P[0, :2]
+    p = q.params_transport(E_Z=float(E_Z))
+    J = st.myf.FourTerminalJunction(p)
+    J.lead_R = st.myf.FourTerminalJunction(st.replace(p, tc_barr=float(tr_))).lead_R
+    nx = J.p.nx
+    e, h = st.myf.LocalGreen(J, np.array([0.0, 1.0]) * 1e-3 / q.t,
+                             cols=list(range(10)) + list(range(nx - 10, nx))).ldos(np.pi)
+    D = (e + h).sum(axis=2) / q.t                                                    # (2 energies, 20 columns)
+    return np.r_[tr[[0, 1, 3, 4]], np.abs(pair_.real).max(), np.sort(-pair_.imag),
+                 D[:, :10].sum(1), D[:, 10:].sum(1)]
+    # [kappa, G, det r, n_bad, |Re|, narrow, broad, LDOS_L(0), LDOS_L(1), LDOS_R(0), LDOS_R(1)]
+
+
+# %% [etacheck] --- 1. SCAN + TABLE ---
+if run_part('etacheck'):
+    EC = st.run_scan(ec_point, {'pair': np.arange(len(EC_PAIRS)), 'E_Z': EC_EZ, 'f': EC_F}, 'scharf_absETACHECK_mixed',
+                     n_workers=8, chunksize=1)                                       # (pair, E_Z, f, 11)
+    if np.nansum(EC[..., 3]):
+        print(f"    WARNING: {int(np.nansum(EC[..., 3]))} failed lead solves", flush=True)
+    names = ('kappa', 'G', 'det r', '', '|Re|', 'narrow w', 'broad w', 'LDOS_L(0)', 'LDOS_L(1)', 'LDOS_R(0)', 'LDOS_R(1)')
+    print("\n  [etacheck] value at production eta, then relative change at eta x 0.01 / 0.1 / 10 "
+          "(absolute change for kappa, G, det r):")
+    i1 = list(EC_F).index(1.0)
+    for p, pr in enumerate(EC_PAIRS):
+        for e, ez in enumerate(EC_EZ):
+            print(f"    {pr} E_Z {ez}:")
+            for c, nm in enumerate(names):
+                if not nm:
+                    continue
+                v = EC[p, e, :, c]
+                d = (v - v[i1]) if c < 3 else (v - v[i1]) / np.abs(v[i1])
+                print(f"      {nm:10s} {v[i1]:10.4g}   " + "  ".join(f"{d[k]:+.2e}" for k in range(len(EC_F)) if k != i1),
+                      flush=True)
+
+
+# %% [etacheck] --- FIGURE ---
+if run_part('etacheck'):
+    eta_ueV = EC_F * 1e-5 * 0.25 * 1e3                                               # eta in ueV (Delta 0.25 meV)
+    panels = ((2, r'$\det r$', False), (0, r'$\kappa/\kappa_0$ at $T = 0$', False), (5, r'narrow width ($\mu$eV)', True),
+              (6, r'broad width ($\mu$eV)', True), (7, r'LDOS$_L(E = 0)$ (1/meV)', True),
+              (9, r'LDOS$_R(E = 0)$ (1/meV)', True))
+    cols = ('#2a78d6', '#eb6834')
+    with plt.rc_context(CL_RC):
+        fig, axs = plt.subplots(2, 3, figsize=(14.0, 7.6), sharex=True, layout='constrained')
+        for a, (c, lab, logy) in zip(axs.ravel(), panels):
+            for p, pr in enumerate(EC_PAIRS):
+                for e, ez in enumerate(EC_EZ):
+                    a.plot(eta_ueV, EC[p, e, :, c], color=cols[p], ls=('-', '--')[e], marker='o', ms=4,
+                           label=rf'$\tau$ {pr[0]:g}/{pr[1]:g}, $E_Z$ {ez:g}')
+            a.axvline(eta_ueV[i1], color='#888888', lw=0.8, ls=':')
+            a.set_xscale('log')
+            if logy:
+                a.set_yscale('log')
+            a.set_title(lab, loc='left', fontsize=10.5)
+        for a in axs[1]:
+            a.set_xlabel(r'$\eta$ ($\mu$eV)')
+        axs[0, 0].legend(fontsize=8.5, frameon=False)
+        fig.suptitle(r'$\eta$ dependence at $\phi = \pi$ (dotted: production $\eta$ = 0.0025 $\mu$eV)', x=0.01, ha='left',
+                     fontsize=12, fontweight='semibold')
+        st.save_fig(fig, 'etacheck_mixed', dpi=130)
+        plt.close(fig)
+    print("figure: plots/etacheck_mixed.png", flush=True)
+
+
+
+# =============================================================================
+# PART 'muscan'  (2026-12-01)  CENTRE DEPLETION (mu_C) AND PROBE FILLING (mu_N) vs det r AND THE END LDOS.
+# Thesis junction (mixed 16, tc 1, W 100, L 2 um), phi = pi, equal probes tau 0.5 (the junction is exactly left/right
+# symmetric, so one end suffices), E_Z 0-1.5 step 0.025.  Cases MS_CASES: mu_C 0 / 0.1 / 0.3 / 0.7 at mu_N 3, and mu_N
+# 1 / 5 / 8 at mu_C 0.7.  Expectation (two-Majorana, DERIVATIONS 5.4): mu_C changes the bulk (Q, eps); mu_N changes only
+# the probes (Gamma), i.e. acts like tau.  Per E_Z: bulk Q (depends on mu_C only), kappa, G, det r at E = 0, LDOS(E)
+# at the left end (10 columns, DM_E grid, mirrored).  Figures plots/muscan_detr_mixed.png, muscan_ldos_mixed.png.
+# =============================================================================
+
+MS_CASES = ((0.0, 3.0), (0.1, 3.0), (0.3, 3.0), (0.7, 3.0), (0.7, 1.0), (0.7, 5.0), (0.7, 8.0))     # (mu_C, mu_N)
+MS_EZ = EMQ_EZ
+MS_MUC = (0.0, 0.1, 0.3, 0.7)
+
+
+def ms_junction(case):
+    mu_C, mu_N = MS_CASES[int(case)]
+    return st.replace(junction('mixed', mu_C, tau=0.5), mu_N=float(mu_N))
+
+
+def ms_q(m, E_Z):
+    q = junction('mixed', MS_MUC[int(m)])
+    return st.invariant(q.params(E_Z=float(E_Z), phi=np.pi), st.n_S_of(q))
+
+
+def ms_tr(case, E_Z):
+    return st.transport_phis(ms_junction(case), float(E_Z), [np.pi])[0]            # kappa, G, andreev, det r, n_bad
+
+
+def ms_ldos(case, E_Z):
+    q = ms_junction(case)
+    J = st.myf.FourTerminalJunction(q.params_transport(E_Z=float(E_Z)))
+    D = []
+    for k in range(0, len(DM_E), 4):
+        e, h = st.myf.LocalGreen(J, DM_E[k:k + 4] * 1e-3 / q.t, cols=list(range(10))).ldos(np.pi)
+        D.append((e + h).sum(axis=2) / q.t)
+    return np.concatenate(D).sum(1)                                                  # left end, (E,)
+
+
+def ms_ranges(EZ, m):
+    edges = np.flatnonzero(np.diff(np.r_[0, m.astype(int), 0]))
+    return ', '.join(f"{EZ[s]:.3f}-{EZ[e - 1]:.3f}" for s, e in zip(edges[::2], edges[1::2])) or 'none'
+
+
+# %% [muscan] --- 1. SCANS + TABLE ---
+if run_part('muscan'):
+    MSQ = np.asarray(st.run_scan(ms_q, {'m': np.arange(len(MS_MUC)), 'E_Z': MS_EZ}, 'scharf_absMUSCAN_Q_mixed',
+                                 n_workers=12, chunksize=4)).reshape(len(MS_MUC), len(MS_EZ))
+    MST = st.run_scan(ms_tr, {'case': np.arange(len(MS_CASES)), 'E_Z': MS_EZ}, 'scharf_absMUSCAN_tr_mixed',
+                      n_workers=12, chunksize=1)                                     # (case, E_Z, 5)
+    if np.nansum(MST[..., 4]):
+        print(f"    WARNING: {int(np.nansum(MST[..., 4]))} failed lead solves", flush=True)
+    MSL = st.run_scan(ms_ldos, {'case': np.arange(len(MS_CASES)), 'E_Z': MS_EZ}, 'scharf_absMUSCAN_ldos_mixed',
+                      n_workers=10, chunksize=1)                                     # (case, E_Z, nE)
+    MS_TOP = np.array([MSQ[MS_MUC.index(c[0])] < 0 for c in MS_CASES])               # (case, E_Z)
+    print("\n  [muscan] phi = pi, tau 0.5: E_Z ranges (meV) with bulk Q = -1 / with det r < 0; max kappa; median end "
+          "LDOS(0) where det r < 0 (1/meV):")
+    for c, (mc, mn) in enumerate(MS_CASES):
+        neg = MST[c, :, 3] < 0
+        print(f"    mu_C {mc:.1f}, mu_N {mn:.0f}:  Q = -1 {ms_ranges(MS_EZ, MS_TOP[c])};  det r < 0 "
+              f"{ms_ranges(MS_EZ, neg)};  max kappa {np.nanmax(MST[c, :, 0]):.3f};  LDOS(0) "
+              f"{np.median(MSL[c, neg, 0]) if neg.any() else np.nan:.1f}", flush=True)
+
+
+# %% [muscan] --- FIGURES ---
+if run_part('muscan'):
+    from matplotlib.colors import LogNorm
+    groups = (('centre $\\mu_C$ (probes $\\mu_N$ 3)', (0, 1, 2, 3), lambda c: rf'$\mu_C$ {MS_CASES[c][0]:g}'),
+              ('probes $\\mu_N$ (centre $\\mu_C$ 0.7)', (4, 3, 5, 6), lambda c: rf'$\mu_N$ {MS_CASES[c][1]:g}'))
+    cols = ('#2a78d6', '#eb6834', '#1baf7a', '#7c3aed')
+    with plt.rc_context(CL_RC):
+        fig, axs = plt.subplots(2, 2, figsize=(13.5, 7.6), sharex=True, layout='constrained')
+        for g, (title, cases, lab) in enumerate(groups):
+            for k, c in enumerate(cases):
+                axs[0, g].plot(MS_EZ, MST[c, :, 3], color=cols[k], lw=1.5, label=lab(c))
+                axs[1, g].plot(MS_EZ, MST[c, :, 0], color=cols[k], lw=1.5)
+                y = -1.12 - 0.07 * k
+                axs[0, g].fill_between(MS_EZ, y - 0.025, y + 0.025, where=MS_TOP[c], color=cols[k], step='mid', lw=0)
+            axs[0, g].axhline(0, color='#888888', lw=0.8)
+            axs[0, g].set_ylim(-1.45, 1.05)
+            axs[0, g].set_title(title, loc='left', fontsize=11)
+            axs[0, g].legend(fontsize=9, frameon=False, ncol=4, loc='upper left')
+            axs[1, g].set_xlabel(r'$E_Z$ (meV)')
+        axs[0, 0].set_ylabel(r'$\det r$   (bars below: bulk $Q = -1$)')
+        axs[1, 0].set_ylabel(r'$\kappa/\kappa_0$ at $T = 0$')
+        fig.suptitle(r'$\det r$ and $\kappa$ at $E = 0$, $\phi = \pi$, probes $\tau$ 0.5: depleting the centre vs filling '
+                     r'the probes', x=0.01, ha='left', fontsize=12, fontweight='semibold')
+        st.save_fig(fig, 'muscan_detr_mixed', dpi=130)
+        plt.close(fig)
+
+        EF = np.r_[-DM_E[:0:-1], DM_E]
+        vmax = np.nanpercentile(MSL, 99.5)
+        norm = LogNorm(vmax * 1e-3, vmax)
+        lev = np.geomspace(vmax * 1e-3, vmax, 25)
+        fig, axs = plt.subplots(2, 4, figsize=(17.5, 8.4), sharex=True, sharey=True, layout='constrained')
+        for g, (title, cases, lab) in enumerate(groups):
+            for k, c in enumerate(cases):
+                a = axs[g, k]
+                M = np.c_[MSL[c][:, :0:-1], MSL[c]]
+                cs = a.contourf(MS_EZ, EF, np.clip(M, vmax * 1e-3, vmax).T, levels=lev, norm=norm, cmap='magma')
+                a.fill_between(MS_EZ, 92, 100, where=MST[c, :, 3] < 0, color='#3fa9f5', step='mid', lw=0)
+                a.fill_between(MS_EZ, -100, -92, where=MS_TOP[c], color='#bbbbbb', step='mid', lw=0)
+                a.set_ylim(-100, 100)
+                a.set_title(lab(c) + ('  (' + title.split(' (')[0] + ')' if k == 0 else ''), loc='left', fontsize=10.5)
+                if g == 1:
+                    a.set_xlabel(r'$E_Z$ (meV)')
+            axs[g, 0].set_ylabel(r'$E$ ($\mu$eV)')
+        fig.colorbar(cs, ax=axs, label='LDOS at the left end (1/meV), 10 columns', shrink=0.85,
+                     ticks=[1e-2, 1e-1, 1, 10, 100])
+        fig.suptitle(r'End LDOS at $\phi = \pi$, probes $\tau$ 0.5.  Blue bar (top) = $\det r < 0$; grey bar (bottom) = '
+                     r'bulk $Q = -1$.  Top row: centre $\mu_C$; bottom row: probe $\mu_N$', x=0.01, ha='left', fontsize=12,
+                     fontweight='semibold')
+        st.save_fig(fig, 'muscan_ldos_mixed', dpi=130)
+        plt.close(fig)
+    print("figures: plots/muscan_detr_mixed.png, plots/muscan_ldos_mixed.png", flush=True)
+
+
+
+# =============================================================================
+# PART 'epgap'  (2026-12-01)  DOES Delta_top DECIDE WHERE THE PAIR SITS BETWEEN EPs?
+# Thesis junction (mixed 16, mu_C 0.7, tc 1, L 2 um).  Pole data reused, nothing new on the open junction:
+#   line  [epfield]  phi = EP8_PHI, E_Z 0.45-1.30 step 0.005, lossless eps (pair (0, 0)) + (tau_L, 0.1), tau_L 0.3-1.0
+#   map   [epmap]    (phi, E_Z) 31 x 31, pairs EM_PAIRS (0.5, 0.5) (0.5, 0.3) (0.8, 0.2)
+# New: the infinite cross-section on both grids (ep5_bulk: Q, Delta_top, xi_M; probe- and L-independent).
+# Between EPs <=> eps < delta_eff ~ |G_L - G_R|/2 (DERIVATIONS 7.7) and eps ~ A Delta_top e^{-L/xi_M} |cos(k_osc L)|
+# (study_oscillation, Rashba: A ~ 1.6-1.9).  So Delta_top enters eps twice with OPPOSITE sign: as the prefactor (larger
+# eps) and through xi_M (a larger gap usually means shorter xi_M -> smaller eps).  Test: which of Delta_top, xi_M and the
+# envelope Delta_top e^{-L/xi_M} sorts pinned from split points -- ROC area (AUC: 0.5 no information, 1 perfect) of
+# "small x -> pinned".  On the line the lossless |eps| itself is the ceiling.  Figure plots/epgap_mixed.png.
+# Cost ~3 min per bulk point on a loaded machine (2026-12-01) -> line every 5th field (EG_LINE_EZ, step 25 ueV; Delta_top,
+# xi_M smooth there, interpolated onto the 5 ueV pole grid), map every 2nd pole point (EG_EZ x EG_PHI, 16 x 16; poles exist
+# there exactly), bulk Delta_top / xi_M only where Q = -1 (eg_bulk_q).
+# =============================================================================
+
+EG_L = 2000.0                                                            # nm, junction('mixed', 0.7) length
+EG_EDGE = 25.0                                                           # ueV of E_Z kept away from a Q flip (line)
+EG_LINE_EZ = EPF_EZ[::5]                                                 # bulk line grid (step 0.025)
+EG_EZ, EG_PHI = EM_EZ[::2], EM_PHI[::2]                                  # bulk map grid (16 x 16)
+
+
+def eg_bulk(E_Z, phi):
+    """[Q, Delta_top (ueV), xi_M (nm)] of the infinite cross-section (ep5_bulk, arguments in scan order)."""
+    return ep5_bulk(float(phi), float(E_Z))
+
+
+def eg_bulk_q(E_Z, phi):
+    """eg_bulk, but [Q, NaN, NaN] where Q = +1 (skips the k scan and the complex-k solve)."""
+    Q = st.q_point(junction('mixed', 0.7), float(E_Z), float(phi))[0]
+    return eg_bulk(E_Z, phi) if Q < 0 else np.array([Q, np.nan, np.nan])
+
+
+def eg_auc(x, pin):
+    """ROC area of 'small x -> pinned': P(x_pinned < x_split), ties 1/2.  NaN if one class is empty."""
+    a, b = x[pin], x[~pin]
+    if not len(a) or not len(b):
+        return np.nan
+    from scipy.stats import mannwhitneyu
+    return mannwhitneyu(b, a).statistic / (len(a) * len(b))
+
+
+def eg_rho(x, y):
+    """Spearman rank correlation."""
+    from scipy.stats import spearmanr
+    return spearmanr(x, y).statistic
+
+
+# %% [epgap] --- 1. SCANS: the cross-section on the [epfield] line and on the [epmap] pole grid ---
+if run_part('epgap'):
+    _nw = int(sys.argv[sys.argv.index('--workers') + 1]) if '--workers' in sys.argv else 6
+    EGL0 = st.run_scan(eg_bulk, {'E_Z': EG_LINE_EZ, 'phi': np.array([EP8_PHI])}, 'scharf_absEPGAP_line_mixed',
+                       n_workers=_nw, chunksize=1)[:, 0]                 # (E_Z, 3) on the coarse line
+    print("epgap: line done", flush=True)
+    EGM = st.run_scan(eg_bulk_q, {'E_Z': EG_EZ, 'phi': EG_PHI}, 'scharf_absEPGAP_map_mixed',
+                      n_workers=_nw, chunksize=1)                        # (E_Z, phi, 3)
+    print("epgap: map done", flush=True)
+    EG_QLOW = st.q_map(junction('mixed', 0.7), EPF_EZ[EPF_EZ < 0.53], [EP8_PHI], 'scharf_absEPGAP_qlow_mixed',
+                       n_workers=_nw)[:, 0]                              # Q below the Q cut's range (0.53-1.33)
+
+
+# %% [epgap] --- 2. NUMBERS ---
+if run_part('epgap'):
+    K = EP_K
+    # --- line ---
+    _F = np.load(st.DATA / f'scharf_absEPF_field_mixed_a10_phi{EP8_PHI / np.pi:.4f}.npz')['values']
+    EGF = _F.reshape(len(EPF_EZ), len(EPF_PAIRS), EPF_NV)
+    E = EPF_EZ * 1e3
+    # Q on the pole grid from the fine Q cut (step 0.005 meV); Delta_top, xi_M interpolated from the coarse line
+    _qz = np.load(st.DATA / f'scharf_absPlat_Qcut_mu0.7_phi{EP8_PHI / np.pi:.4f}pi.npz')
+    Ql = np.interp(E, _qz['axis_E_Z'] * 1e3, _qz['values'][:, 0])
+    Ql[EPF_EZ < 0.53] = EG_QLOW                                          # the cut starts at 0.53 meV
+    Ql = np.where(np.abs(Ql) < 1, np.nan, Ql)                            # between two cut points of opposite sign
+    _ok = EGL0[:, 0] < 0
+    Gl = np.where(Ql < 0, np.interp(E, EG_LINE_EZ[_ok] * 1e3, EGL0[_ok, 1]), np.nan)
+    Xl = np.where(Ql < 0, np.interp(E, EG_LINE_EZ[_ok] * 1e3, EGL0[_ok, 2]), np.nan)
+    print(f"    coarse line: Q = -1 on {EG_LINE_EZ[_ok][0]:.3f}-{EG_LINE_EZ[_ok][-1]:.3f} meV; Q cut flips: "
+          f"{np.round(_qz['axis_E_Z'][:-1][np.diff(np.sign(_qz['values'][:, 0])) != 0] * 1e3, 1)} ueV", flush=True)
+    ENVl = Gl * np.exp(-EG_L / Xl)
+    eps0 = np.abs(EGF[:, 0, 0])
+    flips = E[:-1][np.diff(np.sign(np.nan_to_num(Ql, nan=0.0))) != 0] + (E[1] - E[0]) / 2
+    # CHECKS (independent sources must agree): (1) Q of the combined fine line vs Q of the coarse bulk line at its own
+    # fields; (2) Delta_top / xi_M vs the [ep5] bulk points on this line (scharf_absEP5_EZbulk); (3) on the map, Q of
+    # eg_bulk_q vs the [epmap] Q grid at the same points; (4) the poles are not re-indexed: the stored axes match.
+    _ic = np.searchsorted(EPF_EZ, EG_LINE_EZ)
+    print(f"    CHECK line Q: fine vs coarse bulk agree on {np.mean(Ql[_ic] == EGL0[:, 0]):.0%} of the {len(_ic)} coarse fields"
+          + ("" if np.all(Ql[_ic] == EGL0[:, 0]) else f"  MISMATCH at E_Z {EG_LINE_EZ[Ql[_ic] != EGL0[:, 0]]}"), flush=True)
+    _b5 = np.load(st.DATA / 'scharf_absEP5_EZbulk_mixed_a10_phi1.7417.npz')
+    for _z, (_q, _g, _x) in zip(_b5['axis_E_Z'], _b5['values']):
+        _j = int(np.argmin(np.abs(EPF_EZ - _z)))
+        print(f"    CHECK line vs [ep5] bulk at E_Z {_z:g}: Delta_top {Gl[_j]:.2f} / {_g:.2f} ueV, xi_M {Xl[_j]:.0f} / {_x:.0f} nm "
+              f"(interpolated / exact)", flush=True)
+    _ax = np.load(st.DATA / f'scharf_absEPF_field_mixed_a10_phi{EP8_PHI / np.pi:.4f}.npz')['axis_E_Z']
+    assert np.allclose(_ax, EPF_EZ), 'epfield axis mismatch'
+    TOPl = (Ql < 0) & np.all(np.abs(E[:, None] - flips[None]) > EG_EDGE, axis=1)
+    print(f"\n  [epgap] LINE phi {EP8_PHI / np.pi:.4f} pi: Q flips at E_Z {np.round(flips, 1)} ueV; Q = -1 on "
+          f"{(Ql < 0).sum()} fields, kept {TOPl.sum()} (>= {EG_EDGE:g} ueV from a flip)", flush=True)
+    print(f"    Delta_top {Gl[TOPl].min():.1f}-{Gl[TOPl].max():.1f} ueV (max at E_Z {E[TOPl][np.argmax(Gl[TOPl])]:.0f}), "
+          f"xi_M {Xl[TOPl].min():.0f}-{Xl[TOPl].max():.0f} nm, envelope Delta_top e^(-L/xi_M) "
+          f"{ENVl[TOPl].min():.3g}-{ENVl[TOPl].max():.3g} ueV", flush=True)
+    mx = [i for i in range(1, len(E) - 1) if TOPl[i] and eps0[i] >= eps0[i - 1] and eps0[i] >= eps0[i + 1]]
+    print("    lobe maxima of |eps|, E_Z: |eps| / envelope:  " + ", ".join(f"{E[i]:.0f}: {eps0[i] / ENVl[i]:.2f}"
+                                                                         for i in mx), flush=True)
+    print(f"    Spearman over the kept fields: Delta_top vs |eps| {eg_rho(Gl[TOPl], eps0[TOPl]):+.2f}, xi_M vs |eps| "
+          f"{eg_rho(Xl[TOPl], eps0[TOPl]):+.2f}, envelope vs |eps| {eg_rho(ENVl[TOPl], eps0[TOPl]):+.2f}, Delta_top vs "
+          f"xi_M {eg_rho(Gl[TOPl], Xl[TOPl]):+.2f}", flush=True)
+    print("    pair        pinned  AUC: Delta_top  xi_M  envelope  |eps|    rho(narrow, Dtop)  rho(broad, Dtop)  "
+          "rho(narrow, 1/xi_M)", flush=True)
+    EG_PINL = {}
+    for n, (tl, tr) in enumerate(EPF_PAIRS):
+        if tl == 0:
+            continue
+        pin = ep_between(EGF[:, n, :2 * K + 1])
+        EG_PINL[tl] = pin
+        W = -EGF[:, n, K:K + 2]
+        m = TOPl
+        print(f"    ({tl:g}, {tr:g})  {pin[m].mean():5.1%}       {eg_auc(Gl[m], pin[m]):.2f}       "
+              f"{eg_auc(Xl[m], pin[m]):.2f}  {eg_auc(ENVl[m], pin[m]):.2f}      {eg_auc(eps0[m], pin[m]):.2f}     "
+              f"{eg_rho(W.min(1)[m], Gl[m]):+.2f}              {eg_rho(W.max(1)[m], Gl[m]):+.2f}             "
+              f"{eg_rho(W.min(1)[m], 1 / Xl[m]):+.2f}", flush=True)
+    # --- map ---
+    EMV = np.load(st.DATA / 'scharf_absEPMAP2_mixed.npz')['values'][:, ::2, ::2]   # (pair, E_Z, phi, 2K + 1) on EG grid
+    Qm, Gm, Xm = EGM[..., 0], EGM[..., 1], EGM[..., 2]
+    ENVm = Gm * np.exp(-EG_L / Xm)
+    TOPm = Qm < 0
+    _zq = np.load(st.DATA / 'scharf_absEPMAP_Q_mixed.npz')
+    _qq = _zq['values'][::4, ::4]
+    assert np.allclose(_zq['axis_E_Z'][::4], EG_EZ) and np.allclose(_zq['axis_phi'][::4], EG_PHI), 'Q grid mismatch'
+    _zp = np.load(st.DATA / 'scharf_absEPMAP2_mixed.npz')
+    assert np.allclose(_zp['axis_E_Z'][::2], EG_EZ) and np.allclose(_zp['axis_phi'][::2], EG_PHI), 'pole grid mismatch'
+    print(f"    CHECK map Q: eg_bulk_q vs [epmap] Q grid agree on {np.mean(_qq == Qm):.1%} of {Qm.size} points", flush=True)
+    EZm = np.broadcast_to(EG_EZ[:, None], Gm.shape)
+    print(f"\n  [epgap] MAP (phi, E_Z <= 1.5): Q = -1 on {TOPm.mean():.1%} of the pole grid; inside: Delta_top "
+          f"{np.nanmin(Gm[TOPm]):.2g}-{np.nanmax(Gm[TOPm]):.1f} ueV, xi_M {np.nanmin(Xm[TOPm]):.0f}-"
+          f"{np.nanmax(Xm[TOPm]):.0f} nm", flush=True)
+    print(f"    Spearman inside Q = -1: Delta_top vs xi_M {eg_rho(Gm[TOPm], Xm[TOPm]):+.2f}, Delta_top vs E_Z "
+          f"{eg_rho(Gm[TOPm], EZm[TOPm]):+.2f}, xi_M vs E_Z {eg_rho(Xm[TOPm], EZm[TOPm]):+.2f}", flush=True)
+    print("    pair        in Q=-1: pinned  AUC: Delta_top  xi_M  envelope  E_Z   rho(narrow, Dtop)  rho(narrow, 1/xi_M)"
+          "  | outside: pinned", flush=True)
+    EG_PINM = {}
+    for p, pr in enumerate(EM_PAIRS):
+        R = EMV[p]
+        pin = ep_between(R.reshape(-1, R.shape[-1])).reshape(Qm.shape)
+        EG_PINM[pr] = pin
+        nar = (-R[..., K:K + 2]).min(-1)
+        m, o = TOPm, ~TOPm
+        print(f"    {str(pr):10s}  {pin[m].mean():5.1%}            {eg_auc(Gm[m], pin[m]):.2f}       "
+              f"{eg_auc(Xm[m], pin[m]):.2f}  {eg_auc(ENVm[m], pin[m]):.2f}      {eg_auc(EZm[m], pin[m]):.2f}  "
+              f"{eg_rho(nar[m], Gm[m]):+.2f}               {eg_rho(nar[m], 1 / Xm[m]):+.2f}                 |  "
+              f"{pin[o].mean():5.1%}", flush=True)
+        for lab, v, lg in (('Delta_top', Gm[m], False), ('envelope', ENVm[m], True)):
+            w = np.log10(v) if lg else v
+            ed = np.nanpercentile(w, [0, 25, 50, 75, 100])
+            b = np.clip(np.digitize(w, ed[1:-1]), 0, 3)
+            f = (lambda z: f"{10 ** z:.2g}") if lg else (lambda z: f"{z:.0f}")
+            print(f"        pinned share per {lab} quartile (" + " / ".join(f"{f(ed[i])}-{f(ed[i + 1])}" for i in range(4))
+                  + " ueV): " + " / ".join(f"{pin[m][b == i].mean():.0%}" for i in range(4)), flush=True)
+
+
+# %% [epgap] --- FIGURE ---
+if run_part('epgap'):
+    CG, CE, CX = '#52514e', '#eb6834', '#b5b4ae'
+    with plt.rc_context(CL_RC):
+        fig = plt.figure(figsize=(16, 10.5), layout='constrained')
+        sf = fig.subfigures(2, 1)
+        top = sf[0].subplot_mosaic([['line', 'line', 'map']])
+        # (a) line: Delta_top, envelope and lossless |eps| on one log axis (all ueV), EP segments as bars
+        a = top['line']
+        a.semilogy(E, np.where(Ql < 0, Gl, np.nan), color=CG, lw=2, label=r'$\Delta_{top}$')
+        a.semilogy(E, np.where(Ql < 0, ENVl, np.nan), color=CE, lw=2, label=r'envelope $\Delta_{top}\,e^{-L/\xi_M}$')
+        a.semilogy(E, np.maximum(eps0, 1e-3), color=CX, lw=1.2, label=r'$|\varepsilon|$, probes detached')
+        for j, (tl, pin) in enumerate(EG_PINL.items()):
+            y = 2.5e-3 * 1.9 ** j
+            a.fill_between(E, y, y * 1.5, where=pin & (Ql < 0), color=EPF_COL[tl], step='mid', lw=0)
+            a.text(E[-1] + 4, y * 1.22, rf'$\tau_L$ {tl:g}', fontsize=9, va='center', color='#52514e')
+        a.axvspan(E[0], E[Ql < 0][0], color='#efeeea', lw=0, zorder=0)
+        a.axvspan(E[Ql < 0][-1], E[-1], color='#efeeea', lw=0, zorder=0)
+        a.set_ylim(2e-3, 300)
+        a.set_xlim(E[0], E[-1] + 45)
+        a.set_xlabel(r'$E_Z$ ($\mu$eV)')
+        a.set_ylabel(r'energy ($\mu$eV)')
+        a.legend(frameon=False, loc='upper right', fontsize=9.5, ncol=3)
+        a.set_title(rf'(a) $\phi$ = {EP8_PHI / np.pi:.3f}$\pi$: bars = pair between EPs, $\tau_R$ 0.1 (grey = trivial)',
+                    loc='left')
+        # (b) map: Delta_top over (phi, E_Z), Q boundary and the EP segments of the two asymmetric pairs
+        a = top['map']
+        im = a.pcolormesh(EG_PHI / np.pi, EG_EZ, np.where(TOPm, Gm, np.nan), cmap='viridis', shading='nearest')
+        sf[0].colorbar(im, ax=a, label=r'$\Delta_{top}$ ($\mu$eV), Q = $-1$ only')
+        a.contour(EG_PHI / np.pi, EG_EZ, TOPm.astype(float), levels=[0.5], colors=CG, linewidths=1.2, linestyles='--')
+        for pr, c in (((0.5, 0.3), '#ffffff'), ((0.8, 0.2), '#eb6834')):
+            a.contour(EG_PHI / np.pi, EG_EZ, EG_PINM[pr].astype(float), levels=[0.5], colors=c, linewidths=1.5)
+            a.plot([], [], color=c, lw=1.5, label=rf'between EPs, $\tau$ {pr[0]:g} / {pr[1]:g}')
+        a.axvline(EP8_PHI / np.pi, color=CG, lw=0.8, ls=':')
+        a.legend(frameon=True, facecolor='#52514e', edgecolor='none', loc='upper left', fontsize=8.5,
+                 labelcolor='#ffffff')
+        a.set_xlabel(r'$\phi/\pi$')
+        a.set_ylabel(r'$E_Z$ (meV)')
+        a.set_title(r'(b) $\Delta_{top}$; dashed = Q boundary, dotted = line (a)', loc='left')
+        # (c) per pair inside Q = -1: x = Delta_top, y = envelope; pinned vs split
+        bot = sf[1].subplots(1, len(EM_PAIRS), sharex=True, sharey=True)
+        for a, pr in zip(bot, EM_PAIRS):
+            pin = EG_PINM[pr][TOPm]
+            x, y = Gm[TOPm], ENVm[TOPm]
+            a.scatter(x[~pin], y[~pin], s=18, color=CX, lw=0, label='split pair')
+            a.scatter(x[pin], y[pin], s=18, color='#2a78d6', lw=0, label='between EPs')
+            a.set_yscale('log')
+            a.set_title(rf'(c) $\tau_L$ {pr[0]:g}, $\tau_R$ {pr[1]:g}: AUC $\Delta_{{top}}$ {eg_auc(x, pin):.2f}, '
+                        rf'envelope {eg_auc(y, pin):.2f}', loc='left')
+            a.set_xlabel(r'$\Delta_{top}$ ($\mu$eV)')
+            a.grid(color='#e4e3df', lw=0.6)
+        bot[0].set_ylabel(r'$\Delta_{top}\,e^{-L/\xi_M}$ ($\mu$eV)')
+        bot[0].legend(frameon=False, loc='lower right')
+        fig.suptitle(r'Does $\Delta_{top}$ set where the pair sits between EPs?  Bulk gap vs open-junction poles, '
+                     r'mixed SOC, L 2 $\mu$m, Q = $-1$ points in (c)', x=0.01, ha='left', fontsize=12.5,
+                     fontweight='semibold')
+        st.save_fig(fig, 'epgap_mixed', dpi=140)
+        plt.close(fig)
+    print("figure: plots/epgap_mixed.png", flush=True)
+
+
+
+# =============================================================================
+# PART 'ktmap'  (2026-12-01)  PREDICTION: moderately asymmetric probes (0.5, 0.3; Gamma_L / Gamma_R ~ 3.7 < 5.8) give MORE
+# kappa ~ 1/2 at realistic fields (E_Z <= 0.8) than equal probes, and it survives 20 mK; strongly asymmetric (0.8, 0.2;
+# ratio ~ 49) puts kappa = 1/2 inside EP segments (narrow pole) -> T-fragile.  Pairs KT_PAIRS = EM_PAIRS, the [epmap]
+# pole grid (E_Z step 0.05, 31 phases), E_Z <= 0.8.  DIRECT NEGF: kappa(E) on KT_E (0 + 32 log energies 0.02-32 ueV;
+# reaches 16 kT at 20 mK), one RGF set-up per (pair, E_Z, energy batch), all phases; kappa(T) by tools.thermal.
+# NOT the two-pole shortcut kappa(E) = kappa(0)|l1 l2|^2/|(E-l1)(E-l2)|^2: tested at one kappa(0) = 0.50 point it gave
+# 0.032 / 0.006 at 10 / 20 mK vs direct 0.076 / 0.062 -- the shortcut is verified only for E <= 20 ueV, and at 20 mK the
+# thermal window reaches ~27 ueV where states beyond the pair carry heat.  Figure plots/ktmap_mixed.png.
+# =============================================================================
+
+KT_PAIRS = EM_PAIRS
+KT_TMK = (0.0, 10.0, 20.0)
+KT_KB = 0.08617                                                               # ueV / mK
+KT_E = np.r_[0.0, np.geomspace(0.02, 32.0, 32)]                               # ueV
+KT_EZ = EM_EZ[EM_EZ <= 0.8001]
+
+
+def kt_line(pair, E_Z):
+    """Direct NEGF at one (pair, E_Z), all EM_PHI: [kappa at KT_TMK..., G at T = 0] per phase -> (phi, 4)."""
+    tl, tr_ = KT_PAIRS[int(pair)]
+    q = junction('mixed', 0.7, tau=tl)
+    pp = q.params_transport(E_Z=float(E_Z))
+    J = st.myf.FourTerminalJunction(pp)
+    J.lead_R = st.myf.FourTerminalJunction(st.replace(pp, tc_barr=float(tr_))).lead_R
+    V = np.zeros((len(EM_PHI), len(st.CHANNELS), len(KT_E)))
+    for k in range(0, len(KT_E), 11):
+        rgf = st.myf.RGFFourTerminal(J, KT_E[k:k + 11] * 1e-3 / q.t)
+        for j, ph in enumerate(EM_PHI):
+            c = rgf.channels_at_phi(float(ph), 'left')
+            V[j, :, k:k + 11] = np.array([np.asarray(c[name], float) for name in st.CHANNELS])
+    out = []
+    for j in range(len(EM_PHI)):
+        ch = {name: V[j, m] for m, name in enumerate(st.CHANNELS)}
+        res = [st.thermal(ch, T * KT_KB, KT_E) for T in KT_TMK]
+        out.append([r[0] for r in res] + [res[0][1]])
+    return np.array(out)
+
+
+# %% [ktmap] --- 1. SCAN + TABLE ---
+if run_part('ktmap'):
+    KTV = st.run_scan(kt_line, {'pair': np.arange(len(KT_PAIRS)), 'E_Z': KT_EZ}, 'scharf_absKTMAP_mixed',
+                      n_workers=8, chunksize=1)                                # (pair, E_Z, phi, 4)
+    KT_Q = (np.load(st.DATA / 'scharf_absEPMAP_Q_mixed.npz')['values']
+            .reshape(len(EMQ_EZ), len(EMQ_PHI))[::2, ::2][:len(KT_EZ)] < 0)
+    print("\n  [ktmap] E_Z <= 0.8 (17 x 31 points): points with kappa >= 0.45 and |G(T=0)| < 0.1 kappa(0), at 0 / 10 / 20 "
+          "mK; max kappa at 20 mK; median kappa(20)/kappa(0) over the kappa(0) >= 0.45 points:")
+    for p, pr in enumerate(KT_PAIRS):
+        k, G = KTV[p, ..., :3], KTV[p, ..., 3]
+        neutral = np.abs(G) < 0.1 * np.maximum(k[..., 0], 1e-12)
+        n = [int(((k[..., t] >= 0.45) & neutral).sum()) for t in range(len(KT_TMK))]
+        hi = k[..., 0] >= 0.45
+        r = np.median(k[..., 2][hi] / k[..., 0][hi]) if hi.any() else np.nan
+        print(f"    {pr}: {n[0]:3d} / {n[1]:3d} / {n[2]:3d};  max kappa(20 mK) {k[..., 2].max():.3f};  "
+              f"kappa(20)/kappa(0) median {r:.2f};  kappa(20 mK) >= 0.3 at {int((k[..., 2] >= 0.3).sum())} points",
+              flush=True)
+
+
+# %% [ktmap] --- FIGURE ---
+if run_part('ktmap'):
+    with plt.rc_context(CL_RC):
+        fig, axs = plt.subplots(3, len(KT_TMK), figsize=(14.0, 10.6), sharex=True, sharey=True, layout='constrained')
+        X = EM_PHI / np.pi
+        for p, pr in enumerate(KT_PAIRS):
+            for t, T in enumerate(KT_TMK):
+                a = axs[p, t]
+                Z = KTV[p, ..., t]
+                im = a.pcolormesh(X, KT_EZ, Z, cmap='viridis', vmin=0, vmax=0.6, shading='nearest')
+                a.contour(X, KT_EZ, KT_Q.astype(float), levels=[0.5], colors='#cccccc', linewidths=1.2,
+                          linestyles='--')
+                a.contour(X, KT_EZ, Z, levels=[0.45], colors='white', linewidths=1.0)
+                if p == 0:
+                    a.set_title(rf'$T$ = {T:g} mK', fontsize=11)
+                if t == 0:
+                    a.set_ylabel(rf'$E_Z$ (meV)   [$\tau_L$ {pr[0]:g}, $\tau_R$ {pr[1]:g}]')
+                if p == 2:
+                    a.set_xlabel(r'$\phi/\pi$')
+        fig.colorbar(im, ax=axs, label=r'$\kappa/\kappa_0$', shrink=0.8)
+        fig.suptitle(r'$\kappa$ at 0 / 10 / 20 mK, $E_Z \leq 0.8$ meV, direct NEGF (white: $\kappa = 0.45$; grey dashed: bulk '
+                     r'$Q = -1$)', x=0.01, ha='left', fontsize=12, fontweight='semibold')
+        st.save_fig(fig, 'ktmap_mixed', dpi=130)
+        plt.close(fig)
+    print("figure: plots/ktmap_mixed.png", flush=True)
+
+
+
+# =============================================================================
+# PART 'ktand'  (2026-12-02)  LOCAL ANDREEV AT EACH PROBE AND kappa AT FINITE T: is 'one strong + one weak probe'
+# useful to an experiment?  Claim to test: the strong probe keeps a quantised zero-bias Andreev conductance at
+# 20-50 mK (its width Gamma_1(0.8) ~ 48 ueV >> k_B T) while the weak probe does nonlocal transport.  Direct NEGF, both
+# sides of channels_at_phi: kappa, G (left), local Andreev A_L (left = tau_L, the strong probe) and A_R (right = tau_R)
+# on KA_E (0 + 35 log energies 0.02-90 ueV; reaches 16 k_B T at 65 mK), tools.thermal at KA_TMK.  Pairs EM_PAIRS
+# ((0.5,0.5), (0.5,0.3), (0.8,0.2)), E_Z 0.5 / 0.8 meV, the 31 [epmap] phases.  Figures plots/ktand_EZ<E_Z>_mixed.png.
+# =============================================================================
+
+KA_TMK = (0.0, 10.0, 20.0, 50.0)
+KA_E = np.r_[0.0, np.geomspace(0.02, 90.0, 35)]                              # ueV, 36 = 3 batches of 12
+KA_EZ = np.array([0.5, 0.8])
+KA_NB = 3
+
+
+def ka_batch(pair, E_Z, batch):
+    """Channels at one (pair, E_Z) for energy batch `batch`, all EM_PHI: (phi, 12 = 6 left + 6 right, 12 energies)."""
+    tl, tr_ = EM_PAIRS[int(pair)]
+    q = junction('mixed', 0.7, tau=tl)
+    pp = q.params_transport(E_Z=float(E_Z))
+    J = st.myf.FourTerminalJunction(pp)
+    J.lead_R = st.myf.FourTerminalJunction(st.replace(pp, tc_barr=float(tr_))).lead_R
+    nb = len(KA_E) // KA_NB
+    rgf = st.myf.RGFFourTerminal(J, KA_E[int(batch) * nb:(int(batch) + 1) * nb] * 1e-3 / q.t)
+    out = []
+    for ph in EM_PHI:
+        c = rgf.channels_at_phi(float(ph))
+        out.append([np.asarray(c[s][name], float) for s in ('left', 'right') for name in st.CHANNELS])
+    return np.array(out)
+
+
+def ka_thermal(V):
+    """V (phi, 12, E) -> (phi, T, 4): kappa, G (left side), A_L, A_R at KA_TMK."""
+    out = np.zeros((V.shape[0], len(KA_TMK), 4))
+    for j in range(V.shape[0]):
+        L = {name: V[j, m] for m, name in enumerate(st.CHANNELS)}
+        R = {name: V[j, 6 + m] for m, name in enumerate(st.CHANNELS)}
+        for t, T in enumerate(KA_TMK):
+            k, G, aL = st.thermal(L, T * KT_KB, KA_E)
+            out[j, t] = (k, G, aL, st.thermal(R, T * KT_KB, KA_E)[2])
+    return out
+
+
+# %% [ktand] --- 1. SCAN + TABLE ---
+if run_part('ktand'):
+    _V = st.run_scan(ka_batch, {'pair': np.arange(len(EM_PAIRS)), 'E_Z': KA_EZ, 'batch': np.arange(KA_NB)},
+                     'scharf_absKTAND_mixed', n_workers=8, chunksize=1)          # (pair, E_Z, batch, phi, 12, nb)
+    KAV = np.concatenate([_V[:, :, b] for b in range(KA_NB)], axis=-1)           # (pair, E_Z, phi, 12, E)
+    KA = np.array([[ka_thermal(KAV[p, e]) for e in range(len(KA_EZ))] for p in range(len(EM_PAIRS))])  # (p, e, phi, T, 4)
+    _Q = np.load(st.DATA / 'scharf_absEPMAP_Q_mixed.npz')['values'].reshape(len(EMQ_EZ), len(EMQ_PHI))
+    KA_Q = np.array([_Q[int(np.argmin(np.abs(EMQ_EZ - ez))), ::2] < 0 for ez in KA_EZ])          # (E_Z, phi)
+    print("\n  [ktand] per pair and field, at 0 / 10 / 20 / 50 mK (phases in Q = -1 only):  "
+          "A_L, A_R = local Andreev (e^2/h) at the left / right probe, median and # phases >= 1.8;  "
+          "kappa max and # neutral (|G| < 0.1 kappa) phases with kappa >= 0.3", flush=True)
+    for e, ez in enumerate(KA_EZ):
+        m = KA_Q[e]
+        for p, pr in enumerate(EM_PAIRS):
+            X = KA[p, e][m]                                                        # (phi in Q, T, 4)
+            neu = np.abs(X[..., 1]) < 0.1 * np.maximum(X[..., 0], 1e-12)
+            f = lambda c, fn: ' / '.join(fn(X[:, t, c], t) for t in range(len(KA_TMK)))
+            print(f"    E_Z {ez}  {pr}  ({m.sum()} phases):\n"
+                  f"      A_L median {f(2, lambda v, t: f'{np.median(v):.2f}')};  >= 1.8: {f(2, lambda v, t: str(int((v >= 1.8).sum())))}\n"
+                  f"      A_R median {f(3, lambda v, t: f'{np.median(v):.2f}')};  >= 1.8: {f(3, lambda v, t: str(int((v >= 1.8).sum())))}\n"
+                  f"      kappa max {f(0, lambda v, t: f'{v.max():.3f}')};  neutral >= 0.3: "
+                  f"{f(0, lambda v, t: str(int(((v >= 0.3) & neu[:, t]).sum())))}", flush=True)
+
+
+# %% [ktand] --- FIGURES ---
+if run_part('ktand'):
+    tcol = ('#9ecae1', '#4292c6', '#2171b5', '#08306b')                         # 0 / 10 / 20 / 50 mK, light -> dark
+    rows = ((0, r'$\kappa/\kappa_0$', (0, 0.6)), (2, r'$A_L$ strong side ($e^2/h$)', (0, 2.2)),
+            (3, r'$A_R$ weak side ($e^2/h$)', (0, 2.2)))
+    X = EM_PHI / np.pi
+    for e, ez in enumerate(KA_EZ):
+        with plt.rc_context(CL_RC):
+            fig, axs = plt.subplots(3, len(EM_PAIRS), figsize=(14.0, 9.6), sharex=True, sharey='row', layout='constrained')
+            for p, pr in enumerate(EM_PAIRS):
+                for r, (c, lab, yl) in enumerate(rows):
+                    a = axs[r, p]
+                    a.fill_between(X, yl[0], yl[1], where=~KA_Q[e], color='#e6e6e6', step='mid', lw=0)
+                    for t, T in enumerate(KA_TMK):
+                        a.plot(X, KA[p, e, :, t, c], color=tcol[t], lw=1.8, label=f'{T:g} mK')
+                    if c:
+                        a.axhline(2, color='#888888', lw=0.8, ls=':')
+                    else:
+                        a.axhline(0.5, color='#888888', lw=0.8, ls=':')
+                    a.set_ylim(*yl)
+                    if r == 0:
+                        a.set_title(rf'$\tau_L$ {pr[0]:g}, $\tau_R$ {pr[1]:g}', fontsize=11)
+                    if p == 0:
+                        a.set_ylabel(lab)
+                    if r == 2:
+                        a.set_xlabel(r'$\phi/\pi$')
+            axs[0, 0].legend(fontsize=9, frameon=False, ncol=2, loc='upper left')
+            fig.suptitle(rf'$E_Z$ = {ez:g} meV: $\kappa$ and the local Andreev conductance at each probe vs $T$ (grey: bulk '
+                         r'$Q = +1$; dotted: $\kappa_0/2$ and $2e^2/h$)', x=0.01, ha='left', fontsize=12, fontweight='semibold')
+            st.save_fig(fig, f'ktand_EZ{ez:g}_mixed', dpi=130)
+            plt.close(fig)
+    print("figures: " + ", ".join(f"plots/ktand_EZ{ez:g}_mixed.png" for ez in KA_EZ), flush=True)
